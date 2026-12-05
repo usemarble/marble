@@ -392,7 +392,7 @@ export const COMPARISONS: Comparison[] = [
       "You want a complete publication, including website, themes, and hosting, without building a frontend.",
       "Email newsletters are central. Ghost can send each post to subscribers and run several newsletters.",
       "You plan to sell memberships or paid subscriptions. Ghost connects to Stripe and charges no transaction fee of its own.",
-      "You want to schedule posts or self-host MIT-licensed software.",
+      "You want to self-host MIT-licensed software.",
     ],
     rows: [
       {
@@ -450,7 +450,7 @@ export const COMPARISONS: Comparison[] = [
       },
       {
         topic: "Scheduled publishing",
-        marble: "Not available yet.",
+        marble: "Schedule posts from the editor in your workspace's time zone.",
         competitor: "Yes, for posts and newsletters.",
         sources: [GHOST.publishing],
       },
@@ -500,7 +500,7 @@ export const COMPARISONS: Comparison[] = [
       ],
       marble: [
         "Write a post in Marble's editor.",
-        "Publish it. The post becomes available through the API.",
+        "Publish now or schedule for later. The post becomes available through the API once published.",
         "Your site fetches it with the SDK and renders it with your components.",
         "A webhook revalidates or rebuilds the page, or notifies other tools.",
       ],
