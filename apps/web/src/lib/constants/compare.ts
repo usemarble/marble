@@ -47,6 +47,10 @@ export interface Comparison {
 const MARBLE_DOCS = {
   import: "https://docs.marblecms.com/features/import",
   webhooks: "https://docs.marblecms.com/features/webhooks",
+  scheduling: {
+    label: "Marble docs: Publishing and scheduling",
+    href: "https://docs.marblecms.com/features/editor#publishing-and-scheduling",
+  },
 };
 
 const GHOST = {
@@ -244,6 +248,10 @@ const CONTENTFUL = {
     label: "Contentful pricing",
     href: "https://www.contentful.com/pricing/",
   },
+  scheduling: {
+    label: "Contentful docs: Scheduled publishing",
+    href: "https://www.contentful.com/help/scheduled-publishing/",
+  },
   usage: {
     label: "Contentful usage limits",
     href: "https://www.contentful.com/help/admin/usage/usage-limit/",
@@ -372,7 +380,7 @@ export const COMPARISONS: Comparison[] = [
   {
     slug: "ghost",
     name: "Ghost",
-    checked: "September 2026",
+    checked: "December 7, 2026",
     summary:
       "Ghost bundles a themed website, newsletters, and memberships. Marble delivers posts to a site you build.",
     meta: {
@@ -452,7 +460,7 @@ export const COMPARISONS: Comparison[] = [
         topic: "Scheduled publishing",
         marble: "Schedule posts from the editor in your workspace's time zone.",
         competitor: "Yes, for posts and newsletters.",
-        sources: [GHOST.publishing],
+        sources: [MARBLE_DOCS.scheduling, GHOST.publishing],
       },
       {
         topic: "Webhooks",
@@ -480,7 +488,7 @@ export const COMPARISONS: Comparison[] = [
         topic: "Team members",
         marble: "1 on Free, 5 on Hobby, 10 on Pro.",
         competitor:
-          "1 staff user on Starter, 3 on Publisher, 15 on Business. Contributors are free.",
+          "1 staff user on Starter, 3 on Publisher, 15 on Business, and unlimited on Custom. Contributors are free.",
         sources: [GHOST.pricing],
       },
       {
@@ -544,7 +552,7 @@ export const COMPARISONS: Comparison[] = [
   {
     slug: "sanity",
     name: "Sanity",
-    checked: "September 2026",
+    checked: "December 7, 2026",
     summary:
       "Sanity models any content in code with a configurable Studio. Marble is a ready-made CMS for posts.",
     meta: {
@@ -563,7 +571,7 @@ export const COMPARISONS: Comparison[] = [
     chooseCompetitor: [
       "You need custom content types such as landing pages, products, or localized content, modeled in code.",
       "Several editors work on the same document at once. Sanity includes real-time editing and presence on every plan.",
-      "You want visual editing, live previews, comments, tasks, or scheduled drafts.",
+      "You want visual editing, live previews, comments, or tasks in the Studio.",
       "Your project needs high API volumes, GROQ or GraphQL queries, or a React editing app you can customize.",
     ],
     rows: [
@@ -635,10 +643,10 @@ export const COMPARISONS: Comparison[] = [
       },
       {
         topic: "Scheduling",
-        marble: "Not available yet.",
+        marble: "Schedule posts from the editor in your workspace's time zone.",
         competitor:
           "Scheduled drafts on Growth. Content releases on Enterprise.",
-        sources: [SANITY.pricing],
+        sources: [MARBLE_DOCS.scheduling, SANITY.pricing],
       },
       {
         topic: "Webhooks",
@@ -671,7 +679,7 @@ export const COMPARISONS: Comparison[] = [
       marble: [
         "Create a workspace. The editor is ready without any setup.",
         "Write the post and set its authors, category, and tags.",
-        "Fetch it with the SDK or REST API using an API key.",
+        "Publish now or schedule it. Once it's live, fetch it with the SDK or REST API using an API key.",
         "Render the HTML body with your own components and styles.",
       ],
     },
@@ -716,7 +724,7 @@ export const COMPARISONS: Comparison[] = [
   {
     slug: "payload",
     name: "Payload",
-    checked: "October 2026",
+    checked: "December 7, 2026",
     summary:
       "Payload gives you a configurable CMS and backend inside Next.js. Marble hosts an editor and API for posts.",
     meta: {
@@ -735,7 +743,7 @@ export const COMPARISONS: Comparison[] = [
     chooseCompetitor: [
       "You need collections for products, pages, or other content alongside your blog.",
       "You want the CMS inside your Next.js app, with direct database access through Payload's Local API.",
-      "Your project needs configurable access rules, localized fields, version history, or scheduled publishing.",
+      "Your project needs configurable access rules, localized fields, version history, or scheduled unpublishing.",
       "You want to customize the editor and own the deployment, database, and application code.",
     ],
     rows: [
@@ -812,10 +820,10 @@ export const COMPARISONS: Comparison[] = [
       },
       {
         topic: "Scheduled publishing",
-        marble: "Not available yet.",
+        marble: "Schedule posts from the editor in your workspace's time zone.",
         competitor:
           "Supported when configured. Enable scheduled publish or unpublish actions and arrange for the jobs queue to run.",
-        sources: [PAYLOAD.drafts, PAYLOAD.jobs],
+        sources: [MARBLE_DOCS.scheduling, PAYLOAD.drafts, PAYLOAD.jobs],
       },
       {
         topic: "Localization",
@@ -860,7 +868,7 @@ export const COMPARISONS: Comparison[] = [
       marble: [
         "Create a workspace. The editor, media library, and post model are ready.",
         "Write a post and set its authors, category, tags, and metadata.",
-        "Publish, then fetch the post through the SDK or REST API and render its HTML or Markdown.",
+        "Publish now or schedule the post. Once it's live, fetch it through the SDK or REST API and render its HTML or Markdown.",
         "Configure a webhook to revalidate or rebuild your frontend when posts change.",
       ],
     },
@@ -904,7 +912,7 @@ export const COMPARISONS: Comparison[] = [
   {
     slug: "strapi",
     name: "Strapi",
-    checked: "October 2026",
+    checked: "December 7, 2026",
     summary:
       "Strapi lets you define content types and customize a Node.js backend. Marble hosts an editor and API built around posts.",
     meta: {
@@ -924,7 +932,7 @@ export const COMPARISONS: Comparison[] = [
       "You need your own collection types, reusable components, dynamic zones, or relations between different kinds of content.",
       "Your team needs localized fields or detailed admin permissions. Both are available in the free Community plan.",
       "You want to self-host the CMS or extend its Node.js backend with custom application logic.",
-      "You need content history or scheduled releases and are prepared to use the Growth or Enterprise CMS plan.",
+      "You need content history or want to schedule groups of entries as releases on a Growth or Enterprise CMS plan.",
     ],
     rows: [
       {
@@ -996,10 +1004,10 @@ export const COMPARISONS: Comparison[] = [
       },
       {
         topic: "Scheduled publishing",
-        marble: "Not available yet.",
+        marble: "Schedule posts from the editor in your workspace's time zone.",
         competitor:
           "Releases can group and schedule publish or unpublish actions on Growth and Enterprise. Draft & Publish must be enabled on the content type.",
-        sources: [STRAPI.releases],
+        sources: [MARBLE_DOCS.scheduling, STRAPI.releases],
       },
       {
         topic: "Localization",
@@ -1052,7 +1060,7 @@ export const COMPARISONS: Comparison[] = [
       marble: [
         "Create a workspace. The editor, media library, and post model are ready.",
         "Write a post and set its authors, category, tags, and metadata.",
-        "Publish, then fetch the post through the SDK or REST API and render its HTML or Markdown.",
+        "Publish now or schedule the post. Once it's live, fetch it through the SDK or REST API and render its HTML or Markdown.",
         "Configure a webhook to revalidate or rebuild your frontend when posts change.",
       ],
     },
@@ -1095,7 +1103,7 @@ export const COMPARISONS: Comparison[] = [
   {
     slug: "wordpress",
     name: "WordPress",
-    checked: "October 2026",
+    checked: "December 7, 2026",
     summary:
       "WordPress combines blogging with themes, plugins, and a website you can extend. Marble hosts a post editor and API for your own frontend.",
     meta: {
@@ -1113,7 +1121,7 @@ export const COMPARISONS: Comparison[] = [
     ],
     chooseCompetitor: [
       "You want a website built with themes, or you depend on WordPress plugins and built-in comments.",
-      "Your writers need scheduled publishing, revision restore, or the core Editor, Author, and Contributor permissions.",
+      "Your writers need revision restore or the core Editor, Author, and Contributor permissions.",
       "You need custom post types and taxonomies beyond a blog's post model.",
       "You want control of your WordPress installation, or a managed WordPress host that handles operations for you.",
     ],
@@ -1198,10 +1206,14 @@ export const COMPARISONS: Comparison[] = [
       },
       {
         topic: "Scheduled publishing",
-        marble: "No built-in scheduled publishing.",
+        marble: "Schedule posts from the editor in your workspace's time zone.",
         competitor:
           "Schedule posts in core with a future publication date. Default WP-Cron runs on page loads, so low traffic can delay tasks. A host or system scheduler can address this.",
-        sources: [WORDPRESS.postSettings, WORDPRESS.cron],
+        sources: [
+          MARBLE_DOCS.scheduling,
+          WORDPRESS.postSettings,
+          WORDPRESS.cron,
+        ],
       },
       {
         topic: "Team permissions",
@@ -1238,7 +1250,7 @@ export const COMPARISONS: Comparison[] = [
       marble: [
         "Create a workspace. The editor, media library, and post model are ready.",
         "Write a post and set its authors, category, tags, and metadata.",
-        "Publish, then fetch the post through the SDK or REST API and render its HTML or Markdown.",
+        "Publish now or schedule the post. Once it's live, fetch it through the SDK or REST API and render its HTML or Markdown.",
         "Configure a webhook to revalidate or rebuild your frontend when posts change.",
       ],
     },
@@ -1258,7 +1270,7 @@ export const COMPARISONS: Comparison[] = [
       {
         question: "Is Marble a good WordPress alternative for a blog?",
         answer:
-          "Yes, if you build your own frontend and want a hosted editor and API for posts. Choose WordPress when you want a themed website, depend on its plugins, or need built-in comments, scheduling, and revision restore. Both already have a blog post model, so neither requires you to design one from scratch.",
+          "Yes, if you build your own frontend and want a hosted editor and API for posts. Choose WordPress when you want a themed website, depend on its plugins, or need built-in comments and revision restore. Both already have a blog post model, so neither requires you to design one from scratch.",
       },
       {
         question: "Is WordPress free, and how does its pricing compare?",
@@ -1281,7 +1293,7 @@ export const COMPARISONS: Comparison[] = [
   {
     slug: "contentful",
     name: "Contentful",
-    checked: "October 29, 2026",
+    checked: "December 7, 2026",
     summary:
       "Contentful models structured, localized content with linked entries. Marble provides a ready-made post model and hosted editor for your blog.",
     meta: {
@@ -1334,6 +1346,13 @@ export const COMPARISONS: Comparison[] = [
         competitor:
           "A Content Delivery API for published JSON content, a Preview API for unpublished content, and a GraphQL Content API.",
         sources: [CONTENTFUL.apis, CONTENTFUL.contentDelivery],
+      },
+      {
+        topic: "Scheduled publishing",
+        marble: "Schedule posts from the editor in your workspace's time zone.",
+        competitor:
+          "Schedule publish and unpublish actions for entries. Use releases to schedule multiple entries together.",
+        sources: [MARBLE_DOCS.scheduling, CONTENTFUL.scheduling],
       },
       {
         topic: "Included API usage",
@@ -1393,8 +1412,8 @@ export const COMPARISONS: Comparison[] = [
       ],
       marble: [
         "Create a Marble workspace with its post model and hosted editor already available.",
-        "Write a post, add its authors, category, tags, and cover image, and publish it.",
-        "Create an API key and fetch the post through the REST API or TypeScript SDK.",
+        "Write a post and add its authors, category, tags, and cover image. Publish it now or schedule it.",
+        "Create an API key. Once the post is live, fetch it through the REST API or TypeScript SDK.",
         "Render the HTML body, or request Markdown for your frontend's Markdown renderer.",
         "Configure a webhook to rebuild or revalidate your site when posts change.",
       ],
@@ -1438,7 +1457,7 @@ export const COMPARISONS: Comparison[] = [
   {
     slug: "framer",
     name: "Framer CMS",
-    checked: "November 27, 2026",
+    checked: "December 7, 2026",
     summary:
       "Edit posts and layouts together in Framer, or write in Marble and sync posts to your Framer site.",
     meta: {
@@ -1482,7 +1501,7 @@ export const COMPARISONS: Comparison[] = [
           "Write in the Marble editor and publish or schedule posts. Published posts are available through the API. Your frontend controls when visitors see them.",
         competitor:
           "Edit in the CMS or on the canvas to see changes in context, then publish the site from Framer.",
-        sources: [FRAMER.cms, FRAMER.publishing],
+        sources: [MARBLE_DOCS.scheduling, FRAMER.cms, FRAMER.publishing],
       },
       {
         topic: "API and automation",
@@ -1545,7 +1564,7 @@ export const COMPARISONS: Comparison[] = [
       {
         question:
           "Will a scheduled Marble post go live automatically on Framer?",
-        answer: `Marble makes the post available through its API at the scheduled time. With the Marble plugin workflow, you still need to sync the Framer collection and publish the site. <a href="https://docs.marblecms.com/integrations/framer" target="_blank" rel="noopener">Marble Framer integration</a> · <a href="${FRAMER.publishing.href}" target="_blank" rel="noopener">Framer publishing guide</a>`,
+        answer: `Marble publishes the post within about a minute of the scheduled time. It’s then available through the API. With the Marble plugin workflow, you still need to sync the Framer collection and publish the site. <a href="https://docs.marblecms.com/integrations/framer" target="_blank" rel="noopener">Marble Framer integration</a> · <a href="${FRAMER.publishing.href}" target="_blank" rel="noopener">Framer publishing guide</a>`,
       },
       {
         question: "Where do I edit posts after connecting the plugin?",
