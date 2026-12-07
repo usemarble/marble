@@ -1413,7 +1413,7 @@ export const COMPARISONS: Comparison[] = [
       marble: [
         "Create a Marble workspace with its post model and hosted editor already available.",
         "Write a post and add its authors, category, tags, and cover image. Publish it now or schedule it.",
-        "Create an API key and fetch the post through the REST API or TypeScript SDK.",
+        "Create an API key. Once the post is live, fetch it through the REST API or TypeScript SDK.",
         "Render the HTML body, or request Markdown for your frontend's Markdown renderer.",
         "Configure a webhook to rebuild or revalidate your site when posts change.",
       ],
