@@ -28,3 +28,6 @@ jobs:
 
       - name: Build Workers
         run: pnpm exec turbo run build --filter=api --filter=jobs --filter=mcp
+
+      - name: Validate Worker deployment artifacts
+        run: pnpm --filter api --filter jobs --filter mcp exec cf deploy --prebuilt --dry-run

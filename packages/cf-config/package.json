@@ -6,11 +6,11 @@
     ".": "./src/index.ts"
   },
   "peerDependencies": {
-    "cf": "*"
+    "cf": "^1.0.0"
   },
   "devDependencies": {
     "@marble/tsconfig": "workspace:*",
-    "cf": "1.0.0-beta.12",
+    "cf": "1.0.0",
     "typescript": "^5.9.3"
   },
   "scripts": {

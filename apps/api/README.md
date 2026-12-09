@@ -34,10 +34,11 @@ pnpm --filter api run deploy
 ```
 
 Workers Builds deploys `main` (production) and `staging` (`--mode staging`)
-on push, running `db:migrate` first. Set or rotate secrets with
-`npx cf deploy --secrets-file <env file>` from a terminal, not with the
-dashboard or `wrangler secret put`: a change made outside `cf deploy` makes the
-next non-interactive deploy abort until one interactive `cf deploy` is run.
+on push after running `db:migrate`. To set or rotate secrets, run
+`pnpm --filter api run deploy --secrets-file <env-file>` from a terminal.
+Use `deploy:staging` and the staging secrets file for staging.
+If an automated deploy detects changes made through the dashboard or another
+tool, review the changes and run the deploy interactively.
 
 ## Dashboard router (`/rpc`)
 

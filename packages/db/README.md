@@ -74,9 +74,8 @@ throwaway databases only; never a shared environment.
    table constraint (see the baseline note below).
 4. Commit the schema change, the `.sql`, and the `meta/` updates together.
 
-Migrations are applied at deploy time — the `marble-api` Workers Build runs
-`pnpm --filter @marble/db db:migrate && npx cf deploy` — so a merged migration
-reaches production when that build runs.
+The `marble-api` Workers Build applies merged migrations with
+`pnpm --filter @marble/db db:migrate` before deploying the API Worker with `cf`.
 
 ### Do not edit an applied migration
 

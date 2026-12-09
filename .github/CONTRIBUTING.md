@@ -6,7 +6,7 @@ Thanks for your interest in contributing! This guide explains how to get Marble 
 
 Before you start, make sure you have the following installed or available:
 
-- **Node.js** ≥ 24.0.0
+- **Node.js** 24.22.0 or later in the 24.x line, or 26.12.0 or later in the 26.x line
 - **pnpm** 12.6.0 (install with `npm i -g pnpm@12.6.0`)
 - **PostgreSQL** database (we use [Neon](https://neon.tech) in examples)
 - **Redis** database (we use [Upstash](https://upstash.com))
@@ -295,6 +295,9 @@ pnpm web:dev
 pnpm docs:dev
 ```
 
+The API, jobs, and MCP Workers use Cloudflare CLI 1.0 from the workspace. Their
+`dev`, `build`, and `deploy` scripts use the version installed by `pnpm install`.
+
 To test queued work (webhooks, exports), run the api and jobs Workers in one local session so messages the api sends reach the jobs consumers:
 
 ```bash
@@ -307,7 +310,7 @@ The documentation lives in `apps/docs` and is built with [Mintlify](https://mint
 
 ### Prerequisites
 
-- Node.js v24.0.0+ (same as the main project)
+- Use the Node.js version listed under [Prerequisites](#prerequisites).
 - No database, Redis, or OAuth setup required
 
 ### Option A: From the monorepo root (recommended)

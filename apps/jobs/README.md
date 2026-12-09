@@ -214,6 +214,12 @@ Required bindings and secrets:
 - `APP_URL`: CMS origin for links in webhook failure emails.
 - `RESEND_API_KEY`: used for usage alerts and webhook failure emails.
 - `REDIS_URL`, `REDIS_TOKEN`: clear the API read cache when a scheduled post
-  goes live. They must point at the same Redis as the API Worker. A deploy fails
-  while a declared secret is missing, so add new ones with one interactive
-  `cf deploy --secrets-file` per mode.
+  goes live. They must point at the same Redis as the API Worker.
+
+To supply required secrets, run this command from a terminal.
+
+```sh
+pnpm --filter jobs run deploy --secrets-file <env-file>
+```
+
+Use `deploy:staging` and the staging secrets file for staging.
