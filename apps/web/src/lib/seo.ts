@@ -152,3 +152,64 @@ export function buildArticleJsonLd({
     ...(image && { image }),
   };
 }
+
+function parsePrice(price: string) {
+  const amount = Number.parseFloat(price.replace(/[^0-9.]/g, ""));
+  return Number.isNaN(amount) ? undefined : amount;
+}
+
+export function buildSoftwareApplicationJsonLd({
+  name,
+  alternateName,
+  description,
+  url,
+  pricingUrl,
+  plans,
+}: {
+  name: string;
+  alternateName?: string;
+  description: string;
+  url: string;
+  pricingUrl: string;
+  plans: Array<{
+    title: string;
+    description: string;
+    price: { monthly: string };
+  }>;
+}) {
+  const offers = plans.flatMap((plan) => {
+    const price = parsePrice(plan.price.monthly);
+    if (price === undefined) {
+      return [];
+    }
+
+    return [
+      {
+        "@type": "Offer",
+        name: plan.title,
+        description: plan.description,
+        url: pricingUrl,
+        price,
+        priceCurrency: "USD",
+        priceSpecification: {
+          "@type": "UnitPriceSpecification",
+          price,
+          priceCurrency: "USD",
+          unitCode: "MON",
+        },
+      },
+    ];
+  });
+
+  return {
+    "@context": "https://schema.org",
+    "@type": "SoftwareApplication",
+    name,
+    ...(alternateName && { alternateName }),
+    description,
+    url,
+    applicationCategory: "DeveloperApplication",
+    operatingSystem: "Web",
+    offers,
+  };
+}
