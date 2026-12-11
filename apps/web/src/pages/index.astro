@@ -1,6 +1,6 @@
 ---
   import { Image } from "astro:assets";
-  import { YOUTUBE_VIDEO_ID } from "@marble/utils";
+  import { PRICING_PLANS, YOUTUBE_VIDEO_ID } from "@marble/utils";
   import heroImage from "@/assets/images/hero.png";
   import Container from "@/components/Container.astro";
   import Pricing from "@/components/sections/Pricing.astro";
@@ -11,12 +11,22 @@
   import { FEATURES, REVIEWS, USERS } from "@/lib/constants/landing";
   import { SITE } from "@/lib/constants/site";
   import { REGISTER_URL, TRACKING_EVENTS } from "@/lib/constants/tracking";
-  import { buildFaqJsonLd } from "@/lib/seo";
+  import { buildFaqJsonLd, buildSoftwareApplicationJsonLd } from "@/lib/seo";
   import { HERO } from "@/lib/site";
   import { cn } from "@/lib/utils";
 
   const YOUTUBE_WATCH_URL = `https://www.youtube.com/watch?v=${YOUTUBE_VIDEO_ID}`;
-  const structuredData = buildFaqJsonLd(FAQs);
+  const structuredData = [
+    buildFaqJsonLd(FAQs),
+    buildSoftwareApplicationJsonLd({
+      name: "Marble CMS",
+      alternateName: SITE.TITLE,
+      description: SITE.DESCRIPTION,
+      url: SITE.URL,
+      pricingUrl: `${SITE.URL}/pricing`,
+      plans: PRICING_PLANS,
+    }),
+  ];
 ---
 <Layout
   title={`${SITE.TITLE_SUFFIX} - Super Simple Headless CMS`}
