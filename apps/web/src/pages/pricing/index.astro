@@ -10,11 +10,16 @@
   import { buildFaqJsonLd } from "@/lib/seo";
   import { cn } from "@/lib/utils";
 
+  const paidPlans = PRICING_PLANS.filter((plan) => plan.price.monthly !== "$0")
+    .map((plan) => `${plan.title} at ${plan.price.monthly} a month`)
+    .join(" and ");
+  const description = `Marble CMS is free to start, with ${paidPlans} for more authors, storage and API requests. Every plan includes unlimited posts.`;
+
   const structuredData = buildFaqJsonLd(PRICING_FAQS);
 ---
 <Layout
   title={`Pricing - ${SITE.TITLE_SUFFIX}`}
-  description="Pricing plans for marble."
+  description={description}
   structuredData={structuredData}
 >
   <div>
