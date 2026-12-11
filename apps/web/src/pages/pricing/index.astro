@@ -7,7 +7,7 @@
   import { PRICING_FAQS } from "@/lib/constants/faqs";
   import { SITE } from "@/lib/constants/site";
   import { REGISTER_URL, TRACKING_EVENTS } from "@/lib/constants/tracking";
-  import { buildFaqJsonLd } from "@/lib/seo";
+  import { buildFaqJsonLd, buildSoftwareApplicationJsonLd } from "@/lib/seo";
   import { cn } from "@/lib/utils";
 
   const paidPlans = PRICING_PLANS.filter((plan) => plan.price.monthly !== "$0")
@@ -15,7 +15,17 @@
     .join(" and ");
   const description = `Marble CMS is free to start, with ${paidPlans} for more authors, storage and API requests. Every plan includes unlimited posts.`;
 
-  const structuredData = buildFaqJsonLd(PRICING_FAQS);
+  const structuredData = [
+    buildFaqJsonLd(PRICING_FAQS),
+    buildSoftwareApplicationJsonLd({
+      name: "Marble CMS",
+      alternateName: SITE.TITLE,
+      description: SITE.DESCRIPTION,
+      url: SITE.URL,
+      pricingUrl: `${SITE.URL}/pricing`,
+      plans: PRICING_PLANS,
+    }),
+  ];
 ---
 <Layout
   title={`Pricing - ${SITE.TITLE_SUFFIX}`}
