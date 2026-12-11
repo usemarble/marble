@@ -1,0 +1,27 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "com.marblecms/marble",
+  "title": "Marble CMS",
+  "description": "Read and manage posts, authors, categories, tags, custom fields and media in Marble CMS.",
+  "version": "1.0.0",
+  "websiteUrl": "https://docs.marblecms.com/tools/mcp",
+  "repository": {
+    "url": "https://github.com/usemarble/marble",
+    "source": "github",
+    "subfolder": "apps/mcp"
+  },
+  "remotes": [
+    {
+      "type": "streamable-http",
+      "url": "https://mcp.marblecms.com/mcp",
+      "headers": [
+        {
+          "name": "Authorization",
+          "description": "Your Marble API key, as a raw key or a Bearer token. Write tools need a private key.",
+          "isRequired": true,
+          "isSecret": true
+        }
+      ]
+    }
+  ]
+}
