@@ -34,7 +34,7 @@
   const canonicalUrl = new URL(Astro.url.pathname, SITE.URL).toString();
 ---
 <Layout
-  title={`${entry.data.name} - ${SITE.TITLE}`}
+  title={`${entry.data.name} - ${SITE.TITLE_SUFFIX}`}
   description={categoryDescription}
   canonical={canonicalUrl}
 >

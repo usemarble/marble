@@ -1,5 +1,7 @@
 export interface Site {
   TITLE: string;
+  /** Brand name used at the end of page titles. "Marble" alone is a common word, so search results show the full name. */
+  TITLE_SUFFIX: string;
   DESCRIPTION: string;
   EMAIL: string;
   URL: string;
@@ -12,6 +14,7 @@ export interface Site {
 
 export const SITE: Site = {
   TITLE: "Marble",
+  TITLE_SUFFIX: "Marble CMS",
   DESCRIPTION:
     "Marble is a simple way to manage your blog and media. Write, upload, and publish with a clean interface and simple API.",
   EMAIL: "support@marblecms.com",
