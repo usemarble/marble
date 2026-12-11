@@ -54,7 +54,27 @@
       "destination": "/integrations/:slug*"
     },
     { "source": "/guides/recipes/:slug*", "destination": "/recipes/:slug*" },
-    { "source": "/api/getting-started", "destination": "/api/quickstart" }
+    { "source": "/api/getting-started", "destination": "/api/quickstart" },
+    {
+      "source": "/content/guides/introduction",
+      "destination": "/introduction"
+    },
+    { "source": "/content/guides/quickstart", "destination": "/quickstart" },
+    { "source": "/content/guides/sdk", "destination": "/tools/sdk" },
+    { "source": "/content/guides/mcp", "destination": "/tools/mcp" },
+    {
+      "source": "/content/guides/features/:slug*",
+      "destination": "/features/:slug*"
+    },
+    {
+      "source": "/content/guides/integrations/:slug*",
+      "destination": "/integrations/:slug*"
+    },
+    {
+      "source": "/content/guides/recipes/:slug*",
+      "destination": "/recipes/:slug*"
+    },
+    { "source": "/content/:slug*", "destination": "/:slug*" }
   ],
   "navigation": {
     "tabs": [
