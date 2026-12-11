@@ -54,6 +54,7 @@ Use this file as a compact guide to Marble's public product documentation and ma
 - [Marble vs Sanity](https://marblecms.com/compare/sanity): When to choose Marble or Sanity, with sourced differences and migration notes.
 - [Marble vs Contentful](https://marblecms.com/compare/contentful): Compare blog publishing, content models, API allowances, and migration from Contentful to Marble.
 - [Marble vs Framer CMS](https://marblecms.com/compare/framer): Compare editing in Framer with writing in Marble and syncing posts to a Framer site.
+- [Marble vs Contentlayer](https://marblecms.com/compare/contentlayer): Compare Contentlayer's files-in-Git approach with a hosted CMS, and move Markdown and MDX posts to Marble.
 
 ## Framework Integrations
 

@@ -376,6 +376,29 @@ const FRAMER = {
   },
 };
 
+const CONTENTLAYER = {
+  readme: {
+    label: "Contentlayer on GitHub",
+    href: "https://github.com/contentlayerdev/contentlayer",
+  },
+  npm: {
+    label: "contentlayer on npm",
+    href: "https://www.npmjs.com/package/contentlayer",
+  },
+  nextPlugin: {
+    label: "next-contentlayer package.json",
+    href: "https://github.com/contentlayerdev/contentlayer/blob/main/packages/next-contentlayer/package.json",
+  },
+  fork: {
+    label: "Contentlayer2 fork on GitHub",
+    href: "https://github.com/timlrx/contentlayer2",
+  },
+  forkNpm: {
+    label: "contentlayer2 on npm",
+    href: "https://www.npmjs.com/package/contentlayer2",
+  },
+};
+
 export const COMPARISONS: Comparison[] = [
   {
     slug: "ghost",
@@ -1573,6 +1596,164 @@ export const COMPARISONS: Comparison[] = [
       {
         question: "Do Marble posts count toward Framer’s CMS limits?",
         answer: `Yes. The plugin imports posts as Framer CMS items, so the collection and its items count toward your Framer site plan’s limits. If you sync authors or categories into separate collections, count those too. <a href="${FRAMER.marblePlugin.href}" target="_blank" rel="noopener">Marble plugin</a> · <a href="${FRAMER.pricing.href}" target="_blank" rel="noopener">Framer site pricing</a>`,
+      },
+    ],
+  },
+  {
+    slug: "contentlayer",
+    name: "Contentlayer",
+    checked: "December 11, 2026",
+    summary:
+      "Contentlayer turns Markdown files in your repo into typed data. Marble hosts an editor and API for the same posts.",
+    meta: {
+      title: "Marble vs Contentlayer: A Contentlayer Alternative",
+      description:
+        "Contentlayer is no longer maintained. Compare it with Marble for your blog, and see how to move your Markdown and MDX posts to a hosted CMS.",
+    },
+    intro:
+      "Contentlayer is a content SDK. It reads Markdown, MDX, JSON, and YAML files from your repository, validates them against a schema you write, and generates typed data that your pages import at build time. Its README now says it is no longer maintained due to lack of funding. Marble is a hosted headless CMS: writers use an editor, and your site fetches posts through an API. Both work for a developer blog. The choice depends on whether your posts should stay as files in Git.",
+    chooseMarble: [
+      "You want to replace Contentlayer with something that doesn't depend on an unmaintained build plugin.",
+      "People who don't use Git should be able to write, edit, and schedule posts.",
+      "You want to publish a post without committing and redeploying the site.",
+      "Your site uses Astro, TanStack Start, or another framework besides Next.js.",
+    ],
+    chooseCompetitor: [
+      "You want posts to stay as Markdown or MDX files in your repository, reviewed in pull requests.",
+      "Your content goes beyond blog posts, such as docs pages or JSON and YAML data, defined in your own schema.",
+      "You're on a Next.js version the community fork supports and want the smallest change from Contentlayer.",
+      "You don't want a hosted service or monthly API limits.",
+    ],
+    rows: [
+      {
+        topic: "What it is",
+        marble:
+          "A hosted CMS with an editor, media library, REST API, and TypeScript SDK.",
+        competitor:
+          "A content SDK that turns local files into typed JSON you import in your pages. It has no editor or hosting.",
+        sources: [CONTENTLAYER.readme],
+      },
+      {
+        topic: "Where content lives",
+        marble:
+          "In your Marble workspace. Your site fetches posts at build or request time.",
+        competitor:
+          "Markdown, MDX, JSON, and YAML files in your repository. Remote sources such as Contentful were experimental.",
+        sources: [CONTENTLAYER.readme],
+      },
+      {
+        topic: "Writing and editing",
+        marble:
+          "Writers use the Marble editor. Nobody needs Git or a code editor.",
+        competitor:
+          "Writers edit files in a code editor or on GitHub and commit them.",
+        sources: [CONTENTLAYER.readme],
+      },
+      {
+        topic: "Content model",
+        marble:
+          "Posts with multiple authors, one category, tags, a cover image, and typed custom fields.",
+        competitor:
+          "Any document types you define in contentlayer.config.ts. Contentlayer validates the frontmatter and generates TypeScript types.",
+        sources: [CONTENTLAYER.readme],
+      },
+      {
+        topic: "MDX",
+        marble:
+          "Imported MDX keeps its components in the source. Marble doesn't run them, so your framework's MDX pipeline renders them.",
+        competitor:
+          "Compiles MDX at build time for you to render in your pages.",
+        sources: [
+          {
+            label: "Marble docs: MDX and components",
+            href: "https://docs.marblecms.com/features/import#mdx-and-components",
+          },
+          CONTENTLAYER.readme,
+        ],
+      },
+      {
+        topic: "Publishing a change",
+        marble:
+          "Publish or schedule in the editor. A webhook can revalidate or rebuild the page.",
+        competitor: "Commit the file and redeploy the site.",
+        sources: [MARBLE_DOCS.scheduling],
+      },
+      {
+        topic: "Frameworks",
+        marble:
+          "The hosted API works with Next.js, Astro, or any frontend that can make HTTP requests.",
+        competitor:
+          "Next.js. The README lists Remix, SvelteKit, and Astro as considered, not supported.",
+        sources: [CONTENTLAYER.readme],
+      },
+      {
+        topic: "Maintenance",
+        marble:
+          "Marble hosts the CMS and media library. You keep the SDK up to date in your site.",
+        competitor:
+          "The original project is no longer maintained. Its last release, 0.3.4, came out in June 2023, and its Next.js plugin lists Next.js 12 and 13 as peer versions. The Contentlayer2 fork's latest release, 0.5.8, came out in May 2025.",
+        sources: [
+          CONTENTLAYER.readme,
+          CONTENTLAYER.npm,
+          CONTENTLAYER.nextPlugin,
+          CONTENTLAYER.forkNpm,
+        ],
+      },
+      {
+        topic: "Images",
+        marble: "Uploaded to Marble's media library and served from its CDN.",
+        competitor: "Kept in your repository or wherever you host them.",
+      },
+      {
+        topic: "Pricing and license",
+        marble:
+          "Free, Hobby at $5/month, and Pro at $20/month per workspace, with 5,000, 25,000, and 50,000 API requests a month. The source code is AGPL-3.0.",
+        competitor: "Free and MIT-licensed. You pay only for your own hosting.",
+        sources: [CONTENTLAYER.readme],
+      },
+    ],
+    workflow: {
+      marble: [
+        "Write a post in Marble's editor and set its authors, category, tags, and cover image.",
+        "Publish now or schedule it. The post becomes available through the API.",
+        "Your site fetches it with the SDK and renders it with your components.",
+        "A webhook revalidates or rebuilds the page, so no commit is needed.",
+      ],
+      competitor: [
+        "Define your document types and fields in contentlayer.config.ts.",
+        "Write a Markdown or MDX file with frontmatter in your content folder.",
+        "Contentlayer validates the file and generates typed data during the build.",
+        "Import the generated data in your pages, then commit and redeploy to publish.",
+      ],
+    },
+    migration: {
+      title: "Moving from Contentlayer to Marble",
+      steps: [
+        `Your posts are already Markdown or MDX with frontmatter. Zip your content folder and import it under Settings → Data. A ZIP can hold up to 100 files, and each upload can be up to 4 MB. Posts arrive as drafts (<a href="${MARBLE_DOCS.import}" target="_blank" rel="noopener">import docs</a>).`,
+        "Marble reads title, description, date or publishedAt, category, tags, and slug from frontmatter. Rename other keys before importing, and recreate computed fields such as reading time in your own code.",
+        "Tables aren't supported on import yet. Check any posts that use them after the import.",
+        "Images referenced by relative paths still point to your repository. Upload them to Marble's media library and update the links.",
+        "Replace imports from the generated Contentlayer data with SDK calls, and keep your post slugs so existing URLs keep working.",
+      ],
+    },
+    faqs: [
+      {
+        question: "Is Contentlayer still maintained?",
+        answer: `No. The <a href="${CONTENTLAYER.readme.href}" target="_blank" rel="noopener">Contentlayer README</a> says it is no longer maintained due to lack of funding, and its last npm release was 0.3.4 in June 2023. The README points to <a href="${CONTENTLAYER.fork.href}" target="_blank" rel="noopener">Contentlayer2</a>, a community fork.`,
+      },
+      {
+        question: "Should I move to Contentlayer2 instead of Marble?",
+        answer:
+          "If you want posts to stay as files in Git, Contentlayer2 is the smaller change, because it keeps the same API. Choose Marble if you want writers to work in an editor, publish without a redeploy, or use a framework other than Next.js.",
+      },
+      {
+        question: "Can I keep my MDX components?",
+        answer: `Yes. Marble keeps MDX components in the post source when you import, but it doesn't render them. Run the content through your framework's MDX pipeline to render them on your site (<a href="https://docs.marblecms.com/features/import#mdx-and-components" target="_blank" rel="noopener">import docs</a>).`,
+      },
+      {
+        question: "Do I still get TypeScript types?",
+        answer:
+          "Yes. The Marble SDK ships types for posts, authors, categories, and tags. Custom field values come back as an object keyed by field name, so you can add your own types for those.",
       },
     ],
   },
