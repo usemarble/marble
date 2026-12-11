@@ -79,7 +79,7 @@ export function buildLastmodLookup(posts: DatedPost[]): LastmodLookup {
 
   const checkedDates: Date[] = [];
   for (const comparison of COMPARISONS) {
-    const date = toValidDate(comparison.checked);
+    const date = toValidDate(`${comparison.checked} UTC`);
     if (date) {
       lookup.set(`/compare/${comparison.slug}`, date);
       checkedDates.push(date);
