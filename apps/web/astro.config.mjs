@@ -5,10 +5,11 @@ import sitemap from "@astrojs/sitemap";
 import vercel from "@astrojs/vercel";
 import tailwind from "@tailwindcss/vite";
 import { defineConfig, fontProviders, svgoOptimizer } from "astro/config";
+import { addLastmod } from "./src/lib/sitemap";
 
 // https://astro.build/config
 export default defineConfig({
-  integrations: [mdx(), sitemap()],
+  integrations: [mdx(), sitemap({ serialize: addLastmod })],
   vite: {
     plugins: [tailwind()],
   },
