@@ -14,6 +14,7 @@ const connectionOutput = z.object({
     name: z.string(),
     uri: z.string().nullable(),
     icon: z.string().nullable(),
+    origin: z.string().nullable(),
   }),
   connectedBy: z.object({
     id: z.string(),

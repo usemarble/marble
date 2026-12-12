@@ -1,11 +1,11 @@
 "use client";
 
 import {
+  BlockGameIcon,
   CloudUploadIcon,
   CreditCardIcon,
   DatabaseIcon,
   Key01Icon,
-  Link02Icon,
   Notification01Icon,
   PaintBoardIcon,
   Settings01Icon,
@@ -76,7 +76,7 @@ const developerItems = [
   {
     name: "Connections",
     url: "settings/connections",
-    icon: Link02Icon,
+    icon: BlockGameIcon,
   },
   {
     name: "Custom Fields",

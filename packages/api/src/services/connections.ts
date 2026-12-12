@@ -1,5 +1,6 @@
 import { revokeOAuthGrant } from "@marble/auth/oauth";
 import { oauthClient, oauthConsent, user } from "@marble/db/schema";
+import { connectorOrigin } from "@marble/utils/connector-origin";
 import { and, desc, eq } from "drizzle-orm";
 import type { ServiceContext } from "../context";
 import { redisFor } from "./access";
@@ -34,6 +35,8 @@ export async function listConnections(
       createdAt: oauthConsent.createdAt,
       updatedAt: oauthConsent.updatedAt,
       clientName: oauthClient.name,
+      clientId: oauthClient.clientId,
+      redirects: oauthClient.redirectUris,
       clientUri: oauthClient.uri,
       clientIcon: oauthClient.icon,
       userId: user.id,
@@ -60,6 +63,10 @@ export async function listConnections(
       name: row.clientName ?? "Unnamed application",
       uri: row.clientUri,
       icon: row.clientIcon,
+      origin: connectorOrigin(
+        row.clientId,
+        row.redirects.length === 1 ? (row.redirects[0] ?? null) : null
+      ),
     },
     connectedBy: {
       id: row.userId,

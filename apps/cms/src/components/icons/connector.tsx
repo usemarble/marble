@@ -22,28 +22,15 @@ const connectors = [
   },
 ];
 
-function origin(value: string | null) {
-  if (!value || !URL.canParse(value)) {
-    return "";
-  }
-  const url = new URL(value);
-  if (url.username || url.password) {
-    return "";
-  }
-  return url.protocol === "https:" ? url.origin : url.protocol;
-}
-
 export function ConnectorIcon({
-  clientId,
+  origin,
   redirectUri,
 }: {
-  clientId: string;
-  redirectUri: string | null;
+  origin?: string | null;
+  redirectUri?: string | null;
 }) {
-  const address = clientId.startsWith("https://") ? clientId : redirectUri;
-  const identity = origin(address);
   const connector = connectors.find(({ origins }) =>
-    origins.includes(identity)
+    origins.includes(origin ?? "")
   );
   if (connector) {
     return <connector.Logo className="size-7" />;

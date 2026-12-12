@@ -1,6 +1,11 @@
 "use client";
 
-import { Alert02Icon, Link02Icon } from "@hugeicons/core-free-icons";
+import {
+  Alert02Icon,
+  ArrowDown01Icon,
+  ArrowUpRight01Icon,
+  BlockGameIcon,
+} from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
 import type { RouterOutputs } from "@marble/api/routers";
 import {
@@ -14,18 +19,19 @@ import {
   AlertDialogTitle,
   AlertDialogX,
 } from "@marble/ui/components/alert-dialog";
+import { Button, buttonVariants } from "@marble/ui/components/button";
 import {
-  Avatar,
-  AvatarFallback,
-  AvatarImage,
-} from "@marble/ui/components/avatar";
-import { Badge } from "@marble/ui/components/badge";
-import { Button } from "@marble/ui/components/button";
+  Collapsible,
+  CollapsibleContent,
+  CollapsibleTrigger,
+} from "@marble/ui/components/collapsible";
 import { toast } from "@marble/ui/components/sonner";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { format } from "date-fns";
 import { useState } from "react";
+import { ConnectorIcon } from "@/components/icons/connector";
 import { DashboardBody } from "@/components/layout/wrapper";
+import { SettingsSection } from "@/components/settings/section";
 import { PageError } from "@/components/shared/page-error";
 import { AsyncButton } from "@/components/ui/async-button";
 import { useWorkspaceId } from "@/hooks/use-workspace-id";
@@ -34,11 +40,81 @@ import Loading from "./loading";
 
 type Connection = RouterOutputs["connections"]["list"][number];
 
-const SCOPE_LABELS: Record<string, string> = {
-  "content:read": "Read content",
-  "content:write": "Edit content",
-  offline_access: "Stays connected",
-};
+const GUIDE = "https://docs.marblecms.com/tools/mcp";
+
+function ConnectionRow({
+  connection,
+  onRevoke,
+}: {
+  connection: Connection;
+  onRevoke: () => void;
+}) {
+  const { application, scopes, connectedBy, isMine, authorizedAt } = connection;
+  const write = scopes.includes("content:write");
+  const read = write || scopes.includes("content:read");
+  const access = write
+    ? "Read and write"
+    : read
+      ? "Read only"
+      : "No content access";
+  return (
+    <li>
+      <Collapsible>
+        <CollapsibleTrigger className="group flex w-full cursor-pointer items-center gap-3 px-4 py-3.5 text-left text-sm outline-none hover:bg-surface/60 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset">
+          <span className="grid size-10 shrink-0 place-items-center rounded-xl border bg-background [&_svg]:size-6">
+            <ConnectorIcon origin={application.origin} />
+          </span>
+          <span className="min-w-0 flex-1">
+            <span className="block truncate font-medium">
+              {application.name}
+            </span>
+            <span className="block truncate text-muted-foreground text-xs">
+              Connected by {isMine ? "you" : connectedBy.name}
+            </span>
+          </span>
+          <span className="text-muted-foreground text-xs sm:text-sm">
+            {access}
+          </span>
+          <HugeiconsIcon
+            className="shrink-0 text-muted-foreground transition-transform group-aria-expanded:rotate-180"
+            icon={ArrowDown01Icon}
+            size={16}
+          />
+        </CollapsibleTrigger>
+        <CollapsibleContent className="px-4 pb-4 sm:pl-17">
+          <dl className="grid grid-cols-[auto_1fr] gap-x-5 gap-y-2 border-t border-dashed pt-4 text-[13px]">
+            <dt className="text-muted-foreground">Account</dt>
+            <dd className="break-all">{connectedBy.email}</dd>
+            <dt className="text-muted-foreground">Connected</dt>
+            <dd>{format(authorizedAt, "MMMM d, yyyy")}</dd>
+            <dt className="text-muted-foreground">Permissions</dt>
+            <dd>
+              {write
+                ? "Read, create, edit and delete content, including drafts. Upload media."
+                : read
+                  ? "Read content, including drafts."
+                  : "No content access."}
+            </dd>
+            <dt className="text-muted-foreground">Session</dt>
+            <dd>
+              {scopes.includes("offline_access")
+                ? "Can refresh access without signing in again."
+                : "Requires sign-in when access expires."}
+            </dd>
+          </dl>
+          <Button
+            className="mt-4 text-destructive"
+            onClick={onRevoke}
+            size="sm"
+            variant="outline"
+          >
+            Revoke access
+          </Button>
+        </CollapsibleContent>
+      </Collapsible>
+    </li>
+  );
+}
 
 function PageClient() {
   const workspaceId = useWorkspaceId();
@@ -88,70 +164,46 @@ function PageClient() {
         className="grid h-full place-content-center"
         size="compact"
       >
-        <div className="flex max-w-80 flex-col items-center gap-4 text-center">
-          <HugeiconsIcon className="size-16" icon={Link02Icon} />
-          <div className="flex flex-col gap-2">
-            <p className="font-medium">No connected applications</p>
-            <p className="text-muted-foreground text-sm">
-              When you connect Claude, ChatGPT, Codex or another MCP client to
-              Marble by signing in, it shows up here.
+        <div className="flex max-w-xs flex-col items-center gap-4 text-center">
+          <div className="grid size-16 place-items-center rounded-2xl bg-surface">
+            <HugeiconsIcon icon={BlockGameIcon} size={36} strokeWidth={1.5} />
+          </div>
+          <div className="space-y-1.5">
+            <h2 className="font-medium">No connections yet</h2>
+            <p className="text-pretty text-muted-foreground text-sm">
+              Connect an app like Claude or Codex to work with content in this
+              workspace.
             </p>
           </div>
+          <a
+            className={buttonVariants({ variant: "outline", size: "sm" })}
+            href={GUIDE}
+            rel="noreferrer"
+            target="_blank"
+          >
+            How to connect an app <HugeiconsIcon icon={ArrowUpRight01Icon} />
+          </a>
         </div>
       </DashboardBody>
     );
   }
 
   return (
-    <DashboardBody className="flex flex-col gap-6 pt-10 pb-16" size="compact">
-      <div className="space-y-1">
-        <h1 className="font-medium text-lg">Connections</h1>
-        <p className="text-muted-foreground text-sm">
-          Applications that can use Marble on someone&apos;s behalf in this
-          workspace. Revoking stops their access right away.
-        </p>
-      </div>
-
-      <ul className="divide-y rounded-xl border">
-        {connections.map((connection) => (
-          <li className="flex items-center gap-4 p-4" key={connection.id}>
-            <Avatar className="size-9 rounded-lg">
-              {connection.application.icon ? (
-                <AvatarImage alt="" src={connection.application.icon} />
-              ) : null}
-              <AvatarFallback className="rounded-lg">
-                {connection.application.name.charAt(0)}
-              </AvatarFallback>
-            </Avatar>
-            <div className="min-w-0 flex-1 space-y-1">
-              <p className="truncate font-medium text-sm">
-                {connection.application.name}
-              </p>
-              <p className="truncate text-muted-foreground text-xs">
-                {connection.isMine
-                  ? "Connected by you"
-                  : `Connected by ${connection.connectedBy.name}`}{" "}
-                on {format(connection.authorizedAt, "MMM d, yyyy")}
-              </p>
-              <div className="flex flex-wrap gap-1">
-                {connection.scopes.map((scope) => (
-                  <Badge key={scope} variant="outline">
-                    {SCOPE_LABELS[scope] ?? scope}
-                  </Badge>
-                ))}
-              </div>
-            </div>
-            <Button
-              onClick={() => setRevoking(connection)}
-              size="sm"
-              variant="outline"
-            >
-              Revoke
-            </Button>
-          </li>
-        ))}
-      </ul>
-
+    <DashboardBody size="compact">
+      <SettingsSection
+        description="Select an app to review its permissions or revoke access to this workspace."
+        title="Connected apps"
+      >
+        <ul className="divide-y overflow-hidden rounded-[15px] border bg-background">
+          {connections.map((connection) => (
+            <ConnectionRow
+              connection={connection}
+              key={connection.id}
+              onRevoke={() => setRevoking(connection)}
+            />
+          ))}
+        </ul>
+      </SettingsSection>
       <AlertDialog
         onOpenChange={(open) => {
           if (!open) {
@@ -177,8 +229,9 @@ function PageClient() {
           </AlertDialogHeader>
           <AlertDialogBody>
             <AlertDialogDescription className="text-balance">
-              It loses access to this workspace immediately. Connecting again
-              needs a new sign-in and approval.
+              This app will immediately lose access to this workspace for{" "}
+              {revoking?.isMine ? "your account" : revoking?.connectedBy.name}.
+              Reconnecting requires approval.
             </AlertDialogDescription>
             <AlertDialogFooter>
               <AlertDialogCancel className="min-w-20" size="sm">

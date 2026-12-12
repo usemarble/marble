@@ -84,7 +84,7 @@ describe("connections", () => {
     const mine = await f.clientFor(f.teammate).list(input);
     expect(mine).toHaveLength(1);
     expect(mine[0]).toMatchObject({
-      application: { name: "Claude" },
+      application: { name: "Claude", origin: "https://claude.ai" },
       isMine: true,
       scopes: ["content:read", "offline_access"],
     });

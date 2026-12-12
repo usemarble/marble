@@ -1,6 +1,12 @@
 "use client";
 
-import { Alert02Icon, SecurityCheckIcon } from "@hugeicons/core-free-icons";
+import {
+  Alert02Icon,
+  Clock01Icon,
+  Edit02Icon,
+  SecurityCheckIcon,
+  ViewIcon,
+} from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
 import {
   Avatar,
@@ -8,9 +14,16 @@ import {
   AvatarImage,
 } from "@marble/ui/components/avatar";
 import { Button } from "@marble/ui/components/button";
-import { Checkbox } from "@marble/ui/components/checkbox";
 import { Label } from "@marble/ui/components/label";
-import { RadioGroup, RadioGroupItem } from "@marble/ui/components/radio-group";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@marble/ui/components/select";
+import { Switch } from "@marble/ui/components/switch";
+import { connectorOrigin } from "@marble/utils/connector-origin";
 import { useQuery } from "@tanstack/react-query";
 import { createAuthClient } from "better-auth/client";
 import Link from "next/link";
@@ -133,6 +146,7 @@ function ConsentForm({
     (ws) => ws.id === selectedWorkspaceId
   );
 
+  const redirectUri = new URLSearchParams(oauthQuery).get("redirect_uri");
   const appName = client?.client_name?.trim() || "This application";
   const grantedScopes = scopes.filter(
     (scope) => scope !== WRITE_SCOPE || allowWrite || !wantsRead
@@ -266,8 +280,8 @@ function ConsentForm({
         <div aria-hidden="true" className="flex items-center">
           <div className="grid size-12 place-items-center rounded-xl border">
             <ConnectorIcon
-              clientId={clientId}
-              redirectUri={new URLSearchParams(oauthQuery).get("redirect_uri")}
+              origin={connectorOrigin(clientId, redirectUri)}
+              redirectUri={redirectUri}
             />
           </div>
           <span className="h-px w-3 bg-border" />
@@ -280,28 +294,19 @@ function ConsentForm({
           </div>
         </div>
         <div className="space-y-1">
-          <h1 className="font-semibold text-xl">
+          <h1 className="break-words font-semibold text-xl tracking-tight">
             {appName} wants to access Marble
           </h1>
           {client?.client_uri ? (
-            <p className="text-muted-foreground text-sm">{client.client_uri}</p>
+            <p className="break-all text-muted-foreground text-sm">
+              {client.client_uri}
+            </p>
           ) : null}
         </div>
       </div>
 
-      <div className="flex items-center gap-3 rounded-xl border p-3">
-        <Avatar className="size-8">
-          {user.image ? <AvatarImage alt="" src={user.image} /> : null}
-          <AvatarFallback>{user.name.charAt(0)}</AvatarFallback>
-        </Avatar>
-        <div className="min-w-0 text-sm">
-          <p className="truncate font-medium">{user.name}</p>
-          <p className="truncate text-muted-foreground">{user.email}</p>
-        </div>
-      </div>
-
-      <section className="space-y-3">
-        <h2 className="font-medium text-sm">Workspace</h2>
+      <div className="space-y-2">
+        <Label htmlFor="workspace">Workspace</Label>
         {loadingWorkspaces ? (
           <p className="text-muted-foreground text-sm">Loading workspaces…</p>
         ) : workspacesFailed ? (
@@ -319,58 +324,108 @@ function ConsentForm({
             </Button>
           </div>
         ) : (
-          <RadioGroup
-            onValueChange={(value) => setWorkspaceId(String(value))}
-            value={selectedWorkspaceId ?? ""}
+          <Select
+            disabled={pending !== null}
+            items={workspaces?.map((ws) => ({ label: ws.name, value: ws.id }))}
+            onValueChange={setWorkspaceId}
+            value={selectedWorkspaceId}
           >
-            {workspaces?.map((ws) => (
-              <Label
-                className="flex cursor-pointer items-center gap-3 rounded-xl border p-3 font-normal has-data-checked:border-primary"
-                key={ws.id}
-              >
-                <RadioGroupItem value={ws.id} />
-                <span className="truncate">{ws.name}</span>
-              </Label>
-            ))}
-          </RadioGroup>
+            <SelectTrigger
+              className="w-full shadow-none data-[size=default]:h-11"
+              id="workspace"
+            >
+              <SelectValue
+                className="min-w-0 truncate"
+                placeholder="Choose a workspace"
+              />
+            </SelectTrigger>
+            <SelectContent>
+              {workspaces?.map((ws) => (
+                <SelectItem key={ws.id} value={ws.id}>
+                  {ws.name}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
         )}
         <p className="text-muted-foreground text-xs">
-          {appName} will act on your behalf in this workspace only.
+          Access is limited to the selected workspace.
         </p>
-      </section>
+      </div>
 
-      <section className="space-y-3">
-        <h2 className="font-medium text-sm">{appName} will be able to</h2>
-        <ul className="space-y-3 text-sm">
+      <section className="space-y-2">
+        <h2 className="font-medium text-sm">Permissions</h2>
+        <ul className="divide-y rounded-xl border text-sm">
           {wantsRead || wantsWrite ? (
-            <li className="flex gap-3">
-              <Checkbox checked disabled />
-              <span>
-                Read posts, including drafts, and authors, categories, tags,
-                media and custom fields
-              </span>
+            <li className="flex gap-3 p-3.5">
+              <HugeiconsIcon
+                className="mt-0.5 shrink-0 text-muted-foreground"
+                icon={ViewIcon}
+                size={18}
+              />
+              <div>
+                <p className="font-medium">Read content</p>
+                <p className="text-[13px] text-muted-foreground">
+                  View posts, including drafts, authors, categories, tags, media
+                  and custom fields.
+                </p>
+              </div>
             </li>
           ) : null}
           {wantsWrite ? (
-            <li>
-              <Label className="flex cursor-pointer gap-3 font-normal">
-                <Checkbox
-                  checked={allowWrite || !wantsRead}
-                  disabled={!wantsRead}
-                  onCheckedChange={(checked) => setAllowWrite(checked === true)}
+            <li className="flex items-start gap-3 p-3.5">
+              <HugeiconsIcon
+                className="mt-0.5 shrink-0 text-muted-foreground"
+                icon={Edit02Icon}
+                size={18}
+              />
+              <div className="flex-1">
+                <p className="font-medium">Write content</p>
+                <p
+                  className="text-[13px] text-muted-foreground"
+                  id="write-description"
+                >
+                  Create, edit, publish and delete content, and upload media.
+                </p>
+              </div>
+              {wantsRead ? (
+                <Switch
+                  aria-describedby="write-description"
+                  aria-label="Write content"
+                  checked={allowWrite}
+                  disabled={pending !== null}
+                  onCheckedChange={setAllowWrite}
                 />
-                <span>Create, edit and delete content, and upload media</span>
-              </Label>
+              ) : null}
             </li>
           ) : null}
           {wantsOffline ? (
-            <li className="flex gap-3">
-              <Checkbox checked disabled />
-              <span>Stay connected until you revoke access</span>
+            <li className="flex gap-3 p-3.5">
+              <HugeiconsIcon
+                className="mt-0.5 shrink-0 text-muted-foreground"
+                icon={Clock01Icon}
+                size={18}
+              />
+              <div>
+                <p className="font-medium">Stay connected</p>
+                <p className="text-[13px] text-muted-foreground">
+                  Refresh access without asking you to sign in again.
+                </p>
+              </div>
             </li>
           ) : null}
         </ul>
       </section>
+      <div className="flex min-w-0 items-center justify-center gap-2 text-[13px] text-muted-foreground">
+        <Avatar className="size-6 shrink-0">
+          {user.image ? <AvatarImage alt="" src={user.image} /> : null}
+          <AvatarFallback>{user.name.charAt(0)}</AvatarFallback>
+        </Avatar>
+        <span className="break-all">
+          Signed in as{" "}
+          <span className="font-medium text-foreground">{user.email}</span>
+        </span>
+      </div>
 
       {error ? (
         <p className="text-destructive text-sm" role="alert">
@@ -396,15 +451,14 @@ function ConsentForm({
         </AsyncButton>
       </div>
 
-      <p className="text-center text-muted-foreground text-xs">
+      <p className="break-words text-center text-muted-foreground text-xs leading-5">
         {redirectHost ? (
           <>
             You&apos;ll return to{" "}
             <span className="font-medium">{redirectHost}</span>.{" "}
           </>
         ) : null}
-        You can revoke access anytime in your workspace settings under
-        Connections.{" "}
+        Revoke access anytime in Settings → Connections.{" "}
         <Link
           className="underline underline-offset-2 hover:text-primary"
           href={CONNECTIONS_DOCS_URL}
