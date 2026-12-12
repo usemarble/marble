@@ -3,8 +3,9 @@
   "type": "module",
   "scripts": {
     "build": "cf build",
-    "dev": "cf dev",
+    "dev": "cf dev --mode dev",
     "deploy": "cf deploy",
+    "deploy:staging": "cf deploy --mode staging",
     "cf-typegen": "cf workers types",
     "lint": "biome check ."
   },
@@ -12,6 +13,7 @@
     "@modelcontextprotocol/sdk": "^1.32.2",
     "agents": "^0.12.4",
     "hono": "^4.13.18",
+    "jose": "^6.2.3",
     "zod": "^4.6.7"
   },
   "devDependencies": {

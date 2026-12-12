@@ -1,3 +1,4 @@
+import type { OAuthActor } from "@marble/auth/oauth";
 import type { ApiScope } from "@marble/utils/api-key-scopes";
 import type { RequestLogger } from "evlog";
 import type { DbClient } from "@/lib/db";
@@ -25,6 +26,8 @@ export interface ApiKeyVariables {
   apiKeyId?: string;
   apiKeyType?: "public" | "private";
   apiKeyScopes?: ApiScope[];
+  /** Set instead of apiKeyId when an MCP client's OAuth token authorized. */
+  oauth?: OAuthActor;
 }
 
 // Hono app type for API key authenticated routes

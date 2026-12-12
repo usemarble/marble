@@ -9,6 +9,7 @@ import { createRecordId } from "@marble/db/id";
 import { category as categoryTable, post } from "@marble/db/schema";
 import { toCategoryPayload, withChanges } from "@marble/events";
 import { and, asc, count, eq, ne, or, sql } from "drizzle-orm";
+import { eventActor } from "@/lib/actor";
 import { serviceContext } from "@/lib/context";
 import { requireWorkspaceId } from "@/lib/workspace";
 import {
@@ -370,8 +371,7 @@ categories.openapi(createCategoryRoute, async (c) => {
           workspaceId,
           resourceType: "category",
           resourceId: row.id,
-          actorType: "api_key",
-          actorId: c.get("apiKeyId"),
+          ...eventActor(c),
           payload: toCategoryPayload(row),
         });
         return row;
@@ -556,8 +556,7 @@ categories.openapi(updateCategoryRoute, async (c) => {
           workspaceId,
           resourceType: "category",
           resourceId: row.id,
-          actorType: "api_key",
-          actorId: c.get("apiKeyId"),
+          ...eventActor(c),
           payload: withChanges(toCategoryPayload(row), Object.keys(body)),
         });
         return row;
@@ -644,8 +643,7 @@ categories.openapi(deleteCategoryRoute, async (c) => {
         workspaceId,
         resourceType: "category",
         resourceId: existingCategory.id,
-        actorType: "api_key",
-        actorId: c.get("apiKeyId"),
+        ...eventActor(c),
         payload: toCategoryPayload(existingCategory),
       });
     });

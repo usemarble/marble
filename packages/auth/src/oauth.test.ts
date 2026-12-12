@@ -1,0 +1,461 @@
+import { createRecordId } from "@marble/db/id";
+import { member, workspace } from "@marble/db/schema";
+import { createTestDatabase, type TestDatabase } from "@marble/db/testing";
+import { Redis } from "@upstash/redis";
+import { eq } from "drizzle-orm";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { createAuth } from "./index";
+import {
+  fetchClientMetadataResource,
+  looksLikeJwt,
+  revokeOAuthGrant,
+  verifyOAuthAccessToken,
+  WORKSPACE_CLAIM,
+} from "./oauth";
+import { testEnv } from "./test-env";
+
+describe("looksLikeJwt", () => {
+  it("tells access tokens from Marble API keys", () => {
+    expect(looksLikeJwt("eyJhbGciOiJFZERTQSJ9.eyJzdWIiOiIxIn0.c2ln")).toBe(
+      true
+    );
+    expect(looksLikeJwt("msk_0123456789abcdef")).toBe(false);
+    expect(looksLikeJwt("mpk_0123456789abcdef")).toBe(false);
+    expect(looksLikeJwt("eyJ.only-two")).toBe(false);
+  });
+});
+
+describe("fetchClientMetadataResource", () => {
+  it("refuses plain HTTP and IP-literal hosts before fetching", async () => {
+    await expect(
+      fetchClientMetadataResource("http://client.example/metadata.json")
+    ).rejects.toThrow("HTTPS");
+    await expect(
+      fetchClientMetadataResource("https://169.254.169.254/latest")
+    ).rejects.toThrow("domain names");
+    await expect(
+      fetchClientMetadataResource("https://[::1]/metadata.json")
+    ).rejects.toThrow("domain names");
+  });
+});
+
+// The full authorization-code flow against Postgres and the Redis proxy from
+// the root docker-compose.yml, as an MCP client and the consent page drive it.
+const env = testEnv({
+  REDIS_URL: "http://localhost:8079",
+  REDIS_TOKEN: "justusemarble",
+  OAUTH_DYNAMIC_REGISTRATION: "on",
+});
+const AUTH = `${env.BETTER_AUTH_URL}/api/auth`;
+const REDIRECT_URI = "http://127.0.0.1:33418/callback";
+
+let testDb: TestDatabase;
+let redis: Redis;
+let auth: ReturnType<typeof createAuth>;
+
+beforeAll(async () => {
+  testDb = await createTestDatabase();
+  redis = new Redis({ url: env.REDIS_URL, token: env.REDIS_TOKEN });
+  auth = createAuth({ db: testDb.db, env });
+});
+
+afterAll(async () => {
+  await testDb.close();
+});
+
+async function signUp(label: string) {
+  const email = `${label}-${createRecordId()}@staging.invalid`;
+  const { headers, response } = await auth.api.signUpEmail({
+    body: { name: label, email, password: "correct-horse-battery" },
+    returnHeaders: true,
+  });
+  const cookie = headers
+    .getSetCookie()
+    .map((value) => value.split(";")[0])
+    .join("; ");
+  const found = await testDb.db.query.member.findFirst({
+    where: eq(member.userId, response.user.id),
+  });
+  if (!found) {
+    throw new Error("sign-up did not create a workspace");
+  }
+  return {
+    id: response.user.id,
+    email,
+    cookie,
+    workspaceId: found.organizationId,
+  };
+}
+
+function call(path: string, init: RequestInit & { cookie?: string } = {}) {
+  const headers = new Headers(init.headers);
+  headers.set("origin", env.APP_URL);
+  if (init.cookie) {
+    headers.set("cookie", init.cookie);
+  }
+  return auth.handler(new Request(`${AUTH}${path}`, { ...init, headers }));
+}
+
+function postJson(path: string, cookie: string, body: unknown) {
+  return call(path, {
+    method: "POST",
+    cookie,
+    headers: { "content-type": "application/json", accept: "application/json" },
+    body: JSON.stringify(body),
+  });
+}
+
+/** Assertions for helpers: a failure throws and fails the calling test. */
+function check(condition: unknown, message: string): asserts condition {
+  if (!condition) {
+    throw new Error(message);
+  }
+}
+
+async function pkce() {
+  const verifier = `${createRecordId()}${createRecordId()}${createRecordId()}`;
+  const digest = await crypto.subtle.digest(
+    "SHA-256",
+    new TextEncoder().encode(verifier)
+  );
+  const challenge = btoa(String.fromCharCode(...new Uint8Array(digest)))
+    .replace(/\+/g, "-")
+    .replace(/\//g, "_")
+    .replace(/=+$/, "");
+  return { verifier, challenge };
+}
+
+async function registerClient() {
+  const response = await call("/oauth2/register", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({
+      client_name: "Test MCP client",
+      redirect_uris: [REDIRECT_URI],
+      token_endpoint_auth_method: "none",
+      grant_types: ["authorization_code", "refresh_token"],
+      response_types: ["code"],
+    }),
+  });
+  check(
+    response.status < 300,
+    `client registration failed: ${response.status}`
+  );
+  const body = (await response.json()) as { client_id: string };
+  return body.client_id;
+}
+
+/** Runs authorize → workspace + consent page → token, like a real client. */
+async function connect(options: {
+  user: Awaited<ReturnType<typeof signUp>>;
+  clientId: string;
+  workspaceId: string;
+  scope: string;
+  acceptScope?: string;
+}) {
+  const { user, clientId, workspaceId, scope } = options;
+  const { verifier, challenge } = await pkce();
+  const authorizeUrl = new URLSearchParams({
+    response_type: "code",
+    client_id: clientId,
+    redirect_uri: REDIRECT_URI,
+    scope,
+    state: "state-1",
+    code_challenge: challenge,
+    code_challenge_method: "S256",
+  });
+
+  // 1. The client sends the browser to /authorize, which asks for a workspace.
+  const authorize = await call(`/oauth2/authorize?${authorizeUrl}`, {
+    cookie: user.cookie,
+  });
+  check(authorize.status === 302, `authorize returned ${authorize.status}`);
+  const pickerUrl = new URL(authorize.headers.get("location") ?? "");
+  check(
+    `${pickerUrl.origin}${pickerUrl.pathname}` ===
+      `${env.APP_URL}/oauth/consent`,
+    `authorize redirected to ${pickerUrl}`
+  );
+
+  // 2. The consent page makes the chosen workspace active and continues.
+  await auth.api.setActiveOrganization({
+    headers: new Headers({ cookie: user.cookie }),
+    body: { organizationId: workspaceId },
+  });
+  const continued = await postJson("/oauth2/continue", user.cookie, {
+    postLogin: true,
+    oauth_query: pickerUrl.search.slice(1),
+  });
+  const { url: consentUrl } = (await continued.json()) as { url: string };
+  const consentPage = new URL(consentUrl);
+  check(
+    consentPage.pathname === "/oauth/consent",
+    `continue went to ${consentUrl}`
+  );
+
+  // 3. It then records consent for the scopes the user left checked.
+  const consented = await postJson("/oauth2/consent", user.cookie, {
+    accept: true,
+    scope: options.acceptScope ?? scope,
+    oauth_query: consentPage.search.slice(1),
+    workspaceId,
+  });
+  const { url: callbackUrl } = (await consented.json()) as { url: string };
+  const callback = new URL(callbackUrl);
+  check(callback.searchParams.get("state") === "state-1", "state was lost");
+  check(callback.searchParams.get("iss") === AUTH, "iss is missing");
+  const code = callback.searchParams.get("code");
+  check(code, "no authorization code");
+
+  // 4. The client exchanges the code.
+  const token = await call("/oauth2/token", {
+    method: "POST",
+    headers: { "content-type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams({
+      grant_type: "authorization_code",
+      code,
+      redirect_uri: REDIRECT_URI,
+      client_id: clientId,
+      code_verifier: verifier,
+    }),
+  });
+  check(token.status === 200, `token exchange returned ${token.status}`);
+  return (await token.json()) as {
+    access_token: string;
+    refresh_token?: string;
+    scope: string;
+  };
+}
+
+const verify = (token: string) =>
+  verifyOAuthAccessToken({
+    db: testDb.db,
+    redis,
+    token,
+    issuer: AUTH,
+    audience: env.MCP_RESOURCE_URL,
+  });
+
+async function refresh(clientId: string, refreshToken: string) {
+  return call("/oauth2/token", {
+    method: "POST",
+    headers: { "content-type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams({
+      grant_type: "refresh_token",
+      refresh_token: refreshToken,
+      client_id: clientId,
+    }),
+  });
+}
+
+describe("MCP OAuth", () => {
+  it("publishes RFC 8414 metadata that MCP clients can use", async () => {
+    const response = await auth.handler(
+      new Request(
+        `${env.BETTER_AUTH_URL}/.well-known/oauth-authorization-server/api/auth`
+      )
+    );
+    expect(response.status).toBe(200);
+    const metadata = (await response.json()) as Record<string, unknown>;
+    expect(metadata).toMatchObject({
+      issuer: AUTH,
+      authorization_endpoint: `${AUTH}/oauth2/authorize`,
+      token_endpoint: `${AUTH}/oauth2/token`,
+      code_challenge_methods_supported: ["S256"],
+      authorization_response_iss_parameter_supported: true,
+      client_id_metadata_document_supported: true,
+    });
+    expect(metadata.scopes_supported).toEqual(
+      expect.arrayContaining([
+        "content:read",
+        "content:write",
+        "offline_access",
+      ])
+    );
+    expect(metadata.token_endpoint_auth_methods_supported).toContain("none");
+  });
+
+  it("issues a workspace-bound JWT for the MCP resource", async () => {
+    const user = await signUp("connect");
+    const clientId = await registerClient();
+    const tokens = await connect({
+      user,
+      clientId,
+      workspaceId: user.workspaceId,
+      scope: "content:read content:write offline_access",
+      acceptScope: "content:read offline_access",
+    });
+
+    expect(looksLikeJwt(tokens.access_token)).toBe(true);
+    expect(tokens.refresh_token).toBeTruthy();
+    const result = await verify(tokens.access_token);
+    expect(result).toMatchObject({
+      ok: true,
+      actor: {
+        userId: user.id,
+        workspaceId: user.workspaceId,
+        clientId,
+        role: "owner",
+      },
+    });
+    // The user unchecked write access, so the token can't have it.
+    expect(result.ok && result.actor.scopes).not.toContain("content:write");
+
+    const [, payload] = tokens.access_token.split(".");
+    const claims = JSON.parse(
+      atob((payload ?? "").replace(/-/g, "+").replace(/_/g, "/"))
+    );
+    expect(claims[WORKSPACE_CLAIM]).toBe(user.workspaceId);
+    expect(claims.aud).toBe(env.MCP_RESOURCE_URL);
+  });
+
+  it("rejects a token for another audience or issuer", async () => {
+    const user = await signUp("audience");
+    const clientId = await registerClient();
+    const { access_token } = await connect({
+      user,
+      clientId,
+      workspaceId: user.workspaceId,
+      scope: "content:read",
+    });
+
+    const wrongAudience = await verifyOAuthAccessToken({
+      db: testDb.db,
+      redis,
+      token: access_token,
+      issuer: AUTH,
+      audience: "https://other.example/mcp",
+    });
+    expect(wrongAudience.ok).toBe(false);
+    const wrongIssuer = await verifyOAuthAccessToken({
+      db: testDb.db,
+      redis,
+      token: access_token,
+      issuer: "https://evil.example/api/auth",
+      audience: env.MCP_RESOURCE_URL,
+    });
+    expect(wrongIssuer.ok).toBe(false);
+  });
+
+  it("stops working after revocation, and a reconnect doesn't revive it", async () => {
+    const user = await signUp("revoke");
+    const clientId = await registerClient();
+    const first = await connect({
+      user,
+      clientId,
+      workspaceId: user.workspaceId,
+      scope: "content:read offline_access",
+    });
+    expect((await verify(first.access_token)).ok).toBe(true);
+
+    await revokeOAuthGrant(testDb.db, {
+      clientId,
+      userId: user.id,
+      workspaceId: user.workspaceId,
+    });
+    expect(await verify(first.access_token)).toMatchObject({ ok: false });
+    expect(
+      (await refresh(clientId, first.refresh_token ?? "")).status
+    ).toBeGreaterThanOrEqual(400);
+
+    // Reconnecting creates a newer grant that the old token predates.
+    await new Promise((resolve) => setTimeout(resolve, 1100));
+    const second = await connect({
+      user,
+      clientId,
+      workspaceId: user.workspaceId,
+      scope: "content:read offline_access",
+    });
+    expect((await verify(second.access_token)).ok).toBe(true);
+    expect((await verify(first.access_token)).ok).toBe(false);
+  });
+
+  it("refuses a workspace the user doesn't belong to", async () => {
+    const user = await signUp("member");
+    const stranger = await signUp("stranger");
+    const clientId = await registerClient();
+
+    await expect(
+      connect({
+        user,
+        clientId,
+        workspaceId: stranger.workspaceId,
+        scope: "content:read",
+      })
+    ).rejects.toThrow();
+  });
+
+  it("stops a token when its user leaves the workspace", async () => {
+    const owner = await signUp("owner");
+    const teammate = await signUp("teammate");
+    await testDb.db.insert(member).values({
+      id: createRecordId(),
+      organizationId: owner.workspaceId,
+      userId: teammate.id,
+      role: "member",
+    });
+    const clientId = await registerClient();
+    const { access_token } = await connect({
+      user: teammate,
+      clientId,
+      workspaceId: owner.workspaceId,
+      scope: "content:read",
+    });
+    expect((await verify(access_token)).ok).toBe(true);
+
+    await auth.api.removeMember({
+      headers: new Headers({ cookie: owner.cookie }),
+      body: {
+        memberIdOrEmail: teammate.email,
+        organizationId: owner.workspaceId,
+      },
+    });
+    expect(await verify(access_token)).toMatchObject({ ok: false });
+  });
+
+  it("keeps grants for separate workspaces apart", async () => {
+    const user = await signUp("two-workspaces");
+    const [second] = await testDb.db
+      .insert(workspace)
+      .values({
+        id: createRecordId(),
+        name: "Second",
+        slug: `second-${createRecordId()}`,
+        timezone: "UTC",
+      })
+      .returning();
+    if (!second) {
+      throw new Error("could not create the second workspace");
+    }
+    await testDb.db.insert(member).values({
+      id: createRecordId(),
+      organizationId: second.id,
+      userId: user.id,
+      role: "owner",
+    });
+    const clientId = await registerClient();
+    const a = await connect({
+      user,
+      clientId,
+      workspaceId: user.workspaceId,
+      scope: "content:read",
+    });
+    const b = await connect({
+      user,
+      clientId,
+      workspaceId: second.id,
+      scope: "content:read",
+    });
+
+    await revokeOAuthGrant(testDb.db, {
+      clientId,
+      userId: user.id,
+      workspaceId: user.workspaceId,
+    });
+    expect((await verify(a.access_token)).ok).toBe(false);
+    expect(await verify(b.access_token)).toMatchObject({
+      ok: true,
+      actor: { workspaceId: second.id },
+    });
+  });
+});

@@ -1,4 +1,6 @@
+import { cimd } from "@better-auth/cimd";
 import { drizzleAdapter } from "@better-auth/drizzle-adapter";
+import { mcp } from "@better-auth/mcp";
 import type { DbClient } from "@marble/db";
 import { createRecordId } from "@marble/db/id";
 import {
@@ -6,8 +8,16 @@ import {
   accountRelations,
   invitation,
   invitationRelations,
+  jwks,
   member,
   memberRelations,
+  oauthAccessToken,
+  oauthClient,
+  oauthClientAssertion,
+  oauthClientResource,
+  oauthConsent,
+  oauthRefreshToken,
+  oauthResource,
   session,
   sessionRelations,
   user,
@@ -32,10 +42,10 @@ import {
   getSessionFromCtx,
 } from "better-auth/api";
 import { betterAuth } from "better-auth/minimal";
-import { emailOTP, organization } from "better-auth/plugins";
+import { emailOTP, jwt, organization } from "better-auth/plugins";
 import { eq } from "drizzle-orm";
 import { customAlphabet } from "nanoid";
-import { clearMembership, clearWorkspacePlan } from "./access";
+import { clearMembership, clearWorkspacePlan, findMembership } from "./access";
 import { trackRegistrationCompleted } from "./analytics";
 import type { AuthEnv } from "./env";
 import {
@@ -46,6 +56,11 @@ import {
   validateWorkspaceSlug,
   validateWorkspaceTimezone,
 } from "./hooks";
+import {
+  fetchClientMetadataResource,
+  OAUTH_SCOPES,
+  WORKSPACE_CLAIM,
+} from "./oauth";
 import { startWorkspaceCheckout } from "./polar/checkout";
 import { createPolarAuthClient } from "./polar/client";
 import {
@@ -75,6 +90,11 @@ function getBodyString(body: unknown, key: string) {
   }
   const value = (body as Record<string, unknown>)[key];
   return typeof value === "string" ? value : undefined;
+}
+
+function activeWorkspaceOf(session: Record<string, unknown>) {
+  const value = session.activeOrganizationId;
+  return typeof value === "string" && value ? value : null;
 }
 
 function cloudflareTimezone(request: Request | undefined) {
@@ -148,10 +168,54 @@ export function createAuth({ db, env }: { db: DbClient; env: AuthEnv }) {
         workspaceRelations,
         memberRelations,
         invitationRelations,
+        // OAuth server for MCP clients (jwt, mcp and cimd plugins below).
+        jwks,
+        oauthClient,
+        oauthResource,
+        oauthClientResource,
+        oauthRefreshToken,
+        oauthAccessToken,
+        oauthConsent,
+        oauthClientAssertion,
       },
     }),
     hooks: {
       before: createAuthMiddleware(async (ctx) => {
+        if (ctx.path === "/oauth2/authorize") {
+          // Marble serves one protected resource. A client that leaves out
+          // RFC 8707 `resource` would otherwise get an opaque token the MCP
+          // server can't verify, so the MCP resource is the default audience.
+          if (!ctx.query?.resource) {
+            return {
+              context: {
+                query: { ...ctx.query, resource: env.MCP_RESOURCE_URL },
+              },
+            };
+          }
+          return;
+        }
+
+        if (ctx.path === "/oauth2/consent") {
+          // The consent page names the workspace it showed. If the active
+          // workspace changed since (another tab), refuse rather than grant
+          // access to a workspace the user didn't see on the screen.
+          const shownWorkspaceId = getBodyString(ctx.body, "workspaceId");
+          if (ctx.body?.accept === true && shownWorkspaceId) {
+            const session = await getSessionFromCtx(ctx);
+            const activeWorkspaceId = (
+              session?.session as { activeOrganizationId?: string | null }
+            )?.activeOrganizationId;
+            if (shownWorkspaceId !== activeWorkspaceId) {
+              throw new APIError("BAD_REQUEST", {
+                error: "invalid_request",
+                error_description:
+                  "The selected workspace changed. Reload the page and try again.",
+              });
+            }
+          }
+          return;
+        }
+
         if (ctx.path !== "/checkout") {
           return;
         }
@@ -409,6 +473,67 @@ export function createAuth({ db, env }: { db: DbClient; env: AuthEnv }) {
             await guardWorkspaceInviteSeat(db, organization.id);
           },
         },
+      }),
+      // OAuth 2.1 authorization server for MCP clients (MAB-202). Access
+      // tokens are JWTs bound to the MCP resource and to one workspace; the
+      // API Worker verifies them on /v1 content routes.
+      jwt({ disableSettingJwtHeader: true }),
+      mcp({
+        resource: env.MCP_RESOURCE_URL,
+        scopes: [...OAUTH_SCOPES],
+        // One dashboard page handles sign-in hand-off, workspace choice and
+        // consent; it routes on the signed query it receives.
+        loginPage: `${env.APP_URL}/oauth/consent`,
+        consentPage: `${env.APP_URL}/oauth/consent`,
+        postLogin: {
+          page: `${env.APP_URL}/oauth/consent`,
+          // Every authorization asks which workspace to connect. Continuing
+          // from the page is accepted only once the session's active
+          // workspace is one the user belongs to.
+          shouldRedirect: async ({ session, user, isContinuation }) => {
+            if (!isContinuation) {
+              return true;
+            }
+            const workspaceId = activeWorkspaceOf(session);
+            if (!workspaceId) {
+              return true;
+            }
+            return !(await findMembership({ db, redis }, workspaceId, user.id));
+          },
+          // The grant is bound to the selected workspace. Better Auth stores
+          // it on the consent and tokens, so switching the dashboard's
+          // workspace later never moves an existing grant.
+          consentReferenceId: async ({ session, user }) => {
+            const workspaceId = activeWorkspaceOf(session);
+            if (
+              !(
+                workspaceId &&
+                (await findMembership({ db, redis }, workspaceId, user.id))
+              )
+            ) {
+              throw new APIError("FORBIDDEN", {
+                error: "access_denied",
+                error_description: "Choose a workspace you belong to.",
+              });
+            }
+            return workspaceId;
+          },
+        },
+        customAccessTokenClaims: ({ referenceId }) =>
+          referenceId ? { [WORKSPACE_CLAIM]: referenceId } : {},
+        // Claude, Codex and Cursor discover their client through CIMD. Some
+        // clients and MCP Inspector still register dynamically, so public
+        // dynamic registration can be switched on per environment.
+        allowDynamicClientRegistration: env.OAUTH_DYNAMIC_REGISTRATION === "on",
+        allowUnauthenticatedClientRegistration:
+          env.OAUTH_DYNAMIC_REGISTRATION === "on",
+        clientRegistrationDefaultApplicationType: "infer",
+        // Client credentials have no user and so no workspace to bind to.
+        grantTypes: ["authorization_code", "refresh_token"],
+      }),
+      cimd({
+        fetchClientMetadataResource,
+        metadataProfile: "mcp-2026-07-28",
       }),
       emailOTP({
         async sendVerificationOTP({ email, otp, type }) {

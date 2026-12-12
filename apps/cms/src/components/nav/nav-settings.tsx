@@ -5,6 +5,7 @@ import {
   CreditCardIcon,
   DatabaseIcon,
   Key01Icon,
+  Link02Icon,
   Notification01Icon,
   PaintBoardIcon,
   Settings01Icon,
@@ -71,6 +72,11 @@ const developerItems = [
     name: "API Keys",
     url: "settings/keys",
     icon: Key01Icon,
+  },
+  {
+    name: "Connections",
+    url: "settings/connections",
+    icon: Link02Icon,
   },
   {
     name: "Custom Fields",

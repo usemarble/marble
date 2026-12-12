@@ -31,6 +31,7 @@ import {
 } from "@marble/parser";
 import { sanitizeHtml } from "@marble/utils/sanitize";
 import { and, asc, count, desc, eq, inArray, ne, or, sql } from "drizzle-orm";
+import { eventActor } from "@/lib/actor";
 import { serviceContext } from "@/lib/context";
 import { resolveCustomFieldValuesByKey } from "@/lib/fields";
 import {
@@ -855,8 +856,7 @@ posts.openapi(createPostRoute, async (c) => {
           workspaceId,
           resourceType: "post",
           resourceId: createdPost.id,
-          actorType: "api_key",
-          actorId: c.get("apiKeyId"),
+          ...eventActor(c),
           payload: toPostPayload(createdPost),
         });
 
@@ -1315,8 +1315,7 @@ posts.openapi(updatePostRoute, async (c) => {
           workspaceId,
           resourceType: "post",
           resourceId: updatedPost.id,
-          actorType: "api_key",
-          actorId: c.get("apiKeyId"),
+          ...eventActor(c),
           payload:
             eventType === "post_updated"
               ? withChanges(toPostPayload(updatedPost), Object.keys(body))
@@ -1387,8 +1386,7 @@ posts.openapi(deletePostRoute, async (c) => {
         workspaceId,
         resourceType: "post",
         resourceId: existingPost.id,
-        actorType: "api_key",
-        actorId: c.get("apiKeyId"),
+        ...eventActor(c),
         payload: toPostPayload(existingPost),
       });
     });
