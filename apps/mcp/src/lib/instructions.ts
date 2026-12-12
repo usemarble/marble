@@ -47,6 +47,7 @@ Orient by prefix; schemas carry per-tool specifics:
 - **get_tags**, **get_tag**, **create_tag**, **update_tag**, **delete_tag** — labels; pass tag IDs/slugs on posts when attaching.
 - **get_authors**, **get_author**, **create_author**, **update_author**, **delete_author** — contributors; omit **authors** on **create_post** to fall back to the first workspace author.
 - **get_media**, **get_media_asset**, **upload_media_from_url**, **update_media**, **delete_media** — library assets; reuse stable URLs inside post HTML when applicable.
+- **get_fields**, **get_field**, **create_field**, **update_field**, **delete_field** — custom field definitions; read keys and option values with **get_fields** before writing a post's **fields**.
 
 ## Key patterns before editing content
 

@@ -79,7 +79,7 @@ export function registerFieldTools(
     {
       title: "Get Fields",
       description:
-        "Get all custom field definitions. Use this before writing post fields so you can use valid field keys and option values.",
+        "Get all custom field definitions, including their keys and option values.",
       annotations: { ...readOnlyAnnotations, title: "Get Fields" },
       inputSchema: {},
     },
@@ -110,7 +110,7 @@ export function registerFieldTools(
       title: "Create Field",
       annotations: { ...createAnnotations, title: "Create Field" },
       description:
-        "Create a custom field definition. Requires write access: a private Marble API key or a connection with content:write. Create fields before using their keys in create_post or update_post.",
+        "Create a custom field definition. Requires write access: a private Marble API key or a connection with content:write. A field must exist before posts can store values for it.",
       inputSchema: {
         body: z.object(fieldBody),
       },

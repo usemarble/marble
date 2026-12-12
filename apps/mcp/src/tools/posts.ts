@@ -58,7 +58,7 @@ const customFieldValue = z.union([
 const customFields = z
   .record(z.string(), customFieldValue)
   .describe(
-    "Custom field values keyed by field key. Call get_fields first. Select values must use option values, multiselect values must be arrays of option values, and null clears optional fields."
+    "Custom field values keyed by field key. Select values must use option values, multiselect values must be arrays of option values, and null clears optional fields."
   );
 
 const postBody = {
