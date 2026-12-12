@@ -60,6 +60,8 @@ import {
 import {
   fetchClientMetadataResource,
   GRANTS_CLAIM,
+  indexAuthorizationCode,
+  isRevokedAuthorizationCode,
   OAUTH_SCOPES,
   WORKSPACE_CLAIM,
 } from "./oauth";
@@ -92,6 +94,43 @@ function getBodyString(body: unknown, key: string) {
   }
   const value = (body as Record<string, unknown>)[key];
   return typeof value === "string" ? value : undefined;
+}
+
+/** Endpoints that can answer with a redirect carrying a new code. */
+const CODE_ISSUING_PATHS = new Set([
+  "/oauth2/authorize",
+  "/oauth2/continue",
+  "/oauth2/consent",
+]);
+
+/**
+ * The authorization code in an endpoint's answer: a JSON `{ url }`, a
+ * redirect response, or a thrown redirect, each pointing at the client's
+ * redirect URI with `code` in its query.
+ */
+function issuedAuthorizationCode(returned: unknown): string | null {
+  let target: unknown;
+  if (returned instanceof Response) {
+    target = returned.headers.get("location");
+  } else if (returned && typeof returned === "object") {
+    const value = returned as {
+      url?: unknown;
+      headers?: Headers | Record<string, unknown>;
+    };
+    target =
+      value.url ??
+      (value.headers instanceof Headers
+        ? value.headers.get("location")
+        : value.headers?.location);
+  }
+  if (typeof target !== "string") {
+    return null;
+  }
+  try {
+    return new URL(target).searchParams.get("code");
+  } catch {
+    return null;
+  }
 }
 
 function activeWorkspaceOf(session: Record<string, unknown>) {
@@ -270,6 +309,20 @@ export function createAuth({ db, env }: { db: DbClient; env: AuthEnv }) {
           return;
         }
 
+        if (
+          ctx.path === "/oauth2/token" &&
+          getBodyString(ctx.body, "grant_type") === "authorization_code"
+        ) {
+          const code = getBodyString(ctx.body, "code");
+          if (code && (await isRevokedAuthorizationCode(redis, code))) {
+            throw new APIError("BAD_REQUEST", {
+              error: "invalid_grant",
+              error_description: "This authorization was revoked.",
+            });
+          }
+          return;
+        }
+
         if (ctx.path === "/oauth2/consent") {
           if (ctx.body?.accept === true) {
             await assertShownWorkspace(ctx);
@@ -303,6 +356,20 @@ export function createAuth({ db, env }: { db: DbClient; env: AuthEnv }) {
         );
       }),
       after: createAuthMiddleware(async (ctx) => {
+        if (CODE_ISSUING_PATHS.has(ctx.path)) {
+          // Index any authorization code just issued under its grant, so a
+          // revocation can refuse it before it's exchanged.
+          const code = issuedAuthorizationCode(ctx.context.returned);
+          if (code) {
+            await indexAuthorizationCode(
+              redis,
+              (key) => ctx.context.internalAdapter.findVerificationValue(key),
+              code
+            );
+          }
+          return;
+        }
+
         // leaveOrganization deletes the member without running the
         // organization hooks, so the cached membership is cleared here.
         if (ctx.path !== "/organization/leave") {

@@ -204,14 +204,113 @@ export async function verifyOAuthAccessToken({
 }
 
 /**
+ * The key Better Auth stores an authorization code under: SHA-256, base64url
+ * without padding (its default `storeTokens: "hashed"`).
+ */
+async function authorizationCodeKey(code: string) {
+  const digest = await crypto.subtle.digest(
+    "SHA-256",
+    new TextEncoder().encode(code)
+  );
+  return btoa(String.fromCharCode(...new Uint8Array(digest)))
+    .replace(/\+/g, "-")
+    .replace(/\//g, "_")
+    .replace(/=+$/, "");
+}
+
+interface GrantKey {
+  clientId: string;
+  userId: string;
+  workspaceId: string;
+}
+
+const CODE_INDEX_TTL_SECONDS = 15 * 60;
+
+function grantCodesKey(grant: GrantKey) {
+  return `oauth-grant-codes:${grant.clientId}:${grant.userId}:${grant.workspaceId}`;
+}
+
+function revokedCodeKey(codeKey: string) {
+  return `oauth-code-revoked:${codeKey}`;
+}
+
+/** The grant a stored authorization code was issued under, if it is one. */
+function grantOfCode(value: string): GrantKey | null {
+  try {
+    const code = JSON.parse(value) as {
+      type?: unknown;
+      userId?: unknown;
+      referenceId?: unknown;
+      query?: { client_id?: unknown };
+    };
+    const clientId = code.query?.client_id;
+    if (
+      code.type === "authorization_code" &&
+      typeof code.userId === "string" &&
+      typeof code.referenceId === "string" &&
+      typeof clientId === "string"
+    ) {
+      return { clientId, userId: code.userId, workspaceId: code.referenceId };
+    }
+  } catch {
+    // Not a code.
+  }
+  return null;
+}
+
+/**
+ * Records a newly issued authorization code against its grant, so that
+ * revoking the grant can refuse the code if it hasn't been exchanged yet.
+ * Without this, an old code exchanged after a reconnect would mint tokens
+ * carrying the new grant's id.
+ */
+export async function indexAuthorizationCode(
+  redis: Redis,
+  findCode: (key: string) => Promise<{ value: string } | null>,
+  code: string
+) {
+  const codeKey = await authorizationCodeKey(code);
+  const stored = await findCode(codeKey);
+  const grant = stored ? grantOfCode(stored.value) : null;
+  if (!grant) {
+    return;
+  }
+  const setKey = grantCodesKey(grant);
+  await redis.sadd(setKey, codeKey);
+  await redis.expire(setKey, CODE_INDEX_TTL_SECONDS);
+}
+
+/** Whether a code was issued under a grant that has since been revoked. */
+export async function isRevokedAuthorizationCode(redis: Redis, code: string) {
+  const codeKey = await authorizationCodeKey(code);
+  return (await redis.exists(revokedCodeKey(codeKey))) > 0;
+}
+
+async function revokeGrantCodes(redis: Redis, grant: GrantKey) {
+  const setKey = grantCodesKey(grant);
+  const codeKeys = await redis.smembers(setKey);
+  for (const codeKey of codeKeys) {
+    await redis.set(revokedCodeKey(codeKey), "1", {
+      ex: CODE_INDEX_TTL_SECONDS,
+    });
+  }
+  await redis.del(setKey);
+}
+
+/**
  * Revokes one grant: removes the consent row, which immediately invalidates
  * every access token issued under it (see `verifyOAuthAccessToken`), and
  * deletes its refresh and stored access tokens so it can't be refreshed.
+ * Its unexchanged authorization codes are refused at the token endpoint.
  */
 export async function revokeOAuthGrant(
   db: DbClient,
-  grant: { clientId: string; userId: string; workspaceId: string }
+  redis: Redis,
+  grant: GrantKey
 ) {
+  // Refuse the grant's unexchanged codes first, so none can be exchanged
+  // after the consent row is gone and a reconnect creates a new one.
+  await revokeGrantCodes(redis, grant);
   await db.transaction(async (tx) => {
     await tx
       .delete(oauthConsent)

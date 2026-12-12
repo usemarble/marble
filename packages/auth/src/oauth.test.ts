@@ -151,8 +151,22 @@ async function registerClient() {
   return body.client_id;
 }
 
+type ConnectOptions = Parameters<typeof authorizeCode>[0];
+
 /** Runs authorize → workspace + consent page → token, like a real client. */
-async function connect(options: {
+async function connect(options: ConnectOptions) {
+  const { code, verifier } = await authorizeCode(options);
+  const token = await exchangeCode(options.clientId, code, verifier);
+  check(token.status === 200, `token exchange returned ${token.status}`);
+  return (await token.json()) as {
+    access_token: string;
+    refresh_token?: string;
+    scope: string;
+  };
+}
+
+/** Runs authorize → workspace + consent page and returns the code. */
+async function authorizeCode(options: {
   user: Awaited<ReturnType<typeof signUp>>;
   clientId: string;
   workspaceId: string;
@@ -216,9 +230,12 @@ async function connect(options: {
   check(callback.searchParams.get("iss") === AUTH, "iss is missing");
   const code = callback.searchParams.get("code");
   check(code, "no authorization code");
+  return { code, verifier };
+}
 
-  // 4. The client exchanges the code.
-  const token = await call("/oauth2/token", {
+/** 4. The client exchanges the code. */
+function exchangeCode(clientId: string, code: string, verifier: string) {
+  return call("/oauth2/token", {
     method: "POST",
     headers: { "content-type": "application/x-www-form-urlencoded" },
     body: new URLSearchParams({
@@ -229,12 +246,6 @@ async function connect(options: {
       code_verifier: verifier,
     }),
   });
-  check(token.status === 200, `token exchange returned ${token.status}`);
-  return (await token.json()) as {
-    access_token: string;
-    refresh_token?: string;
-    scope: string;
-  };
 }
 
 const verify = (token: string) =>
@@ -360,7 +371,7 @@ describe("MCP OAuth", () => {
 
     // Revoke and reconnect straight away, so the new grant is likely created
     // in the same second as the revocation.
-    await revokeOAuthGrant(testDb.db, {
+    await revokeOAuthGrant(testDb.db, redis, {
       clientId,
       userId: user.id,
       workspaceId: user.workspaceId,
@@ -394,6 +405,30 @@ describe("MCP OAuth", () => {
       access_token: string;
     };
     expect((await verify(access_token)).ok).toBe(true);
+  });
+
+  it("refuses a code issued before revocation, even after a reconnect", async () => {
+    const user = await signUp("stale-code");
+    const clientId = await registerClient();
+    const options = {
+      user,
+      clientId,
+      workspaceId: user.workspaceId,
+      scope: "content:read",
+    };
+    // A code is issued, then the grant is revoked and the app reconnects
+    // before the old code is exchanged.
+    const stale = await authorizeCode(options);
+    await revokeOAuthGrant(testDb.db, redis, {
+      clientId,
+      userId: user.id,
+      workspaceId: user.workspaceId,
+    });
+    const fresh = await connect(options);
+
+    const late = await exchangeCode(clientId, stale.code, stale.verifier);
+    expect(late.status).toBeGreaterThanOrEqual(400);
+    expect((await verify(fresh.access_token)).ok).toBe(true);
   });
 
   it("narrows an existing grant when the user unchecks write access", async () => {
@@ -518,7 +553,7 @@ describe("MCP OAuth", () => {
       scope: "content:read offline_access",
     });
 
-    await revokeOAuthGrant(testDb.db, {
+    await revokeOAuthGrant(testDb.db, redis, {
       clientId,
       userId: user.id,
       workspaceId: user.workspaceId,

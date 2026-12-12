@@ -2,6 +2,7 @@ import { revokeOAuthGrant } from "@marble/auth/oauth";
 import { oauthClient, oauthConsent, user } from "@marble/db/schema";
 import { and, desc, eq } from "drizzle-orm";
 import type { ServiceContext } from "../context";
+import { redisFor } from "./access";
 
 /**
  * Connections are OAuth grants: one consent row per application, user and
@@ -96,7 +97,7 @@ export async function revokeConnection(
     );
   }
 
-  await revokeOAuthGrant(ctx.db, {
+  await revokeOAuthGrant(ctx.db, redisFor(ctx), {
     clientId: grant.clientId,
     userId: grant.userId,
     workspaceId,
