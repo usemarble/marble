@@ -1,8 +1,9 @@
 import { createRecordId } from "@marble/db/id";
-import { member, workspace } from "@marble/db/schema";
+import { member, verification, workspace } from "@marble/db/schema";
 import { createTestDatabase, type TestDatabase } from "@marble/db/testing";
 import { Redis } from "@upstash/redis";
 import { eq } from "drizzle-orm";
+import { decodeJwt } from "jose";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createAuth } from "./index";
 import {
@@ -159,6 +160,8 @@ async function connect(options: {
   acceptScope?: string;
   /** The workspace the consent page showed, if not the active one. */
   shownWorkspaceId?: string;
+  /** Runs just before the code is exchanged for tokens. */
+  beforeToken?: () => Promise<void>;
 }) {
   const { user, clientId, workspaceId, scope } = options;
   const shownWorkspaceId = options.shownWorkspaceId ?? workspaceId;
@@ -217,6 +220,7 @@ async function connect(options: {
   check(code, "no authorization code");
 
   // 4. The client exchanges the code.
+  await options.beforeToken?.();
   const token = await call("/oauth2/token", {
     method: "POST",
     headers: { "content-type": "application/x-www-form-urlencoded" },
@@ -393,6 +397,42 @@ describe("MCP OAuth", () => {
       access_token: string;
     };
     expect((await verify(access_token)).ok).toBe(true);
+  });
+
+  it("holds token issuance past a revocation in the same second", async () => {
+    const user = await signUp("same-second");
+    const clientId = await registerClient();
+    let markedAt = 0;
+    let issuedAfter = 0;
+    const tokens = await connect({
+      user,
+      clientId,
+      workspaceId: user.workspaceId,
+      scope: "content:read",
+      // A revocation of this grant lands in the same second as the exchange,
+      // every time: the marker is written right before the token request.
+      beforeToken: async () => {
+        markedAt = Date.now();
+        await testDb.db.insert(verification).values({
+          id: createRecordId(),
+          identifier: `oauth-grant-revoked:${clientId}:${user.id}:${user.workspaceId}`,
+          value: String(markedAt),
+          expiresAt: new Date(markedAt + 60_000),
+          createdAt: new Date(markedAt),
+          updatedAt: new Date(markedAt),
+        });
+      },
+    });
+    issuedAfter = Date.now();
+
+    // The request waited for the next second, so the token's iat is later
+    // than the marker and the token is accepted.
+    expect(Math.floor(issuedAfter / 1000)).toBeGreaterThan(
+      Math.floor(markedAt / 1000)
+    );
+    const { iat } = decodeJwt(tokens.access_token);
+    expect((iat ?? 0) * 1000).toBeGreaterThan(markedAt);
+    expect((await verify(tokens.access_token)).ok).toBe(true);
   });
 
   it("finds the client of a token request in the body or Basic auth", () => {
