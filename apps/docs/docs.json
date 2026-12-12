@@ -48,6 +48,7 @@
     { "source": "/guides/quickstart", "destination": "/quickstart" },
     { "source": "/guides/sdk", "destination": "/tools/sdk" },
     { "source": "/guides/mcp", "destination": "/tools/mcp" },
+    { "source": "/guides/webhooks", "destination": "/features/webhooks" },
     { "source": "/guides/features/:slug*", "destination": "/features/:slug*" },
     {
       "source": "/guides/integrations/:slug*",
@@ -56,12 +57,32 @@
     { "source": "/guides/recipes/:slug*", "destination": "/recipes/:slug*" },
     { "source": "/api/getting-started", "destination": "/api/quickstart" },
     {
+      "source": "/api-reference/introduction",
+      "destination": "/api/introduction"
+    },
+    {
+      "source": "/api-reference/posts/get-a-post",
+      "destination": "/api-reference/posts/get-post"
+    },
+    {
+      "source": "/api-reference/categories/get-a-category",
+      "destination": "/api-reference/categories/get-category"
+    },
+    {
+      "source": "/api-reference/authors/get-an-author",
+      "destination": "/api-reference/authors/get-author"
+    },
+    {
       "source": "/content/guides/introduction",
       "destination": "/introduction"
     },
     { "source": "/content/guides/quickstart", "destination": "/quickstart" },
     { "source": "/content/guides/sdk", "destination": "/tools/sdk" },
     { "source": "/content/guides/mcp", "destination": "/tools/mcp" },
+    {
+      "source": "/content/guides/webhooks",
+      "destination": "/features/webhooks"
+    },
     {
       "source": "/content/guides/features/:slug*",
       "destination": "/features/:slug*"
