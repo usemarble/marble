@@ -12,12 +12,22 @@ import { Checkbox } from "@marble/ui/components/checkbox";
 import { Label } from "@marble/ui/components/label";
 import { RadioGroup, RadioGroupItem } from "@marble/ui/components/radio-group";
 import { useQuery } from "@tanstack/react-query";
+import { createAuthClient } from "better-auth/client";
 import Link from "next/link";
 import { useState } from "react";
+import { ConnectorIcon } from "@/components/icons/connector";
 import MarbleIcon from "@/components/icons/marble";
 import { AsyncButton } from "@/components/ui/async-button";
-import { authClient, organization } from "@/lib/auth/client";
+import { env } from "@/env";
+import { organization } from "@/lib/auth/client";
 import { orpc } from "@/lib/orpc";
+
+// /continue may return this same page as an intermediate redirect.
+// Finish /consent before allowing navigation to the client callback.
+const consentClient = createAuthClient({
+  baseURL: env.NEXT_PUBLIC_API_URL,
+  disableDefaultFetchPlugins: true,
+});
 
 const READ_SCOPE = "content:read";
 const WRITE_SCOPE = "content:write";
@@ -28,7 +38,6 @@ const CONNECTIONS_DOCS_URL = "https://docs.marblecms.com/tools/mcp";
 interface PublicClient {
   client_name?: string;
   client_uri?: string;
-  logo_uri?: string;
 }
 
 interface RedirectResponse {
@@ -95,10 +104,10 @@ function ConsentForm({
   const [pending, setPending] = useState<"authorize" | "cancel" | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  const { data: client } = useQuery({
+  const { data: client, isPending: loadingClient } = useQuery({
     queryKey: ["oauth-public-client", clientId],
     queryFn: async () => {
-      const { data } = await authClient.$fetch<PublicClient>(
+      const { data } = await consentClient.$fetch<PublicClient>(
         "/oauth2/public-client",
         { method: "GET", query: { client_id: clientId } }
       );
@@ -145,7 +154,7 @@ function ConsentForm({
         throw new Error(active.error.message ?? "Could not select workspace");
       }
 
-      const continued = await authClient.$fetch<RedirectResponse>(
+      const continued = await consentClient.$fetch<RedirectResponse>(
         "/oauth2/continue",
         {
           method: "POST",
@@ -176,7 +185,7 @@ function ConsentForm({
         nextUrl.origin === window.location.origin &&
         nextUrl.pathname === "/oauth/consent"
       ) {
-        const consented = await authClient.$fetch<RedirectResponse>(
+        const consented = await consentClient.$fetch<RedirectResponse>(
           "/oauth2/consent",
           {
             method: "POST",
@@ -210,7 +219,7 @@ function ConsentForm({
     setPending("cancel");
     setError(null);
     try {
-      const denied = await authClient.$fetch<RedirectResponse>(
+      const denied = await consentClient.$fetch<RedirectResponse>(
         "/oauth2/consent",
         { method: "POST", body: { accept: false, oauth_query: oauthQuery } }
       );
@@ -227,6 +236,19 @@ function ConsentForm({
     setPending(null);
   }
 
+  if (loadingClient) {
+    return (
+      <Shell>
+        <div aria-live="polite" className="flex flex-col items-center gap-4">
+          <span className="sr-only">Loading application details</span>
+          <div className="h-12 w-36 animate-pulse rounded-xl bg-surface" />
+          <div className="h-7 w-3/4 animate-pulse rounded-lg bg-surface" />
+          <div className="h-16 w-full animate-pulse rounded-xl bg-surface" />
+        </div>
+      </Shell>
+    );
+  }
+
   if (!loadingWorkspaces && workspaces?.length === 0) {
     return (
       <Shell>
@@ -241,18 +263,22 @@ function ConsentForm({
   return (
     <Shell>
       <div className="flex flex-col items-center gap-3 text-center">
-        {client?.logo_uri ? (
-          <Avatar className="size-12 rounded-xl">
-            <AvatarImage alt="" src={client.logo_uri} />
-            <AvatarFallback className="rounded-xl">
-              {appName.charAt(0)}
-            </AvatarFallback>
-          </Avatar>
-        ) : (
-          <div className="grid size-12 place-content-center rounded-xl bg-surface">
-            <HugeiconsIcon icon={SecurityCheckIcon} size={24} />
+        <div aria-hidden="true" className="flex items-center">
+          <div className="grid size-12 place-items-center rounded-xl border">
+            <ConnectorIcon
+              clientId={clientId}
+              redirectUri={new URLSearchParams(oauthQuery).get("redirect_uri")}
+            />
           </div>
-        )}
+          <span className="h-px w-3 bg-border" />
+          <span className="grid size-7 place-items-center rounded-full bg-surface text-muted-foreground">
+            <HugeiconsIcon icon={SecurityCheckIcon} size={16} />
+          </span>
+          <span className="h-px w-3 bg-border" />
+          <div className="grid size-12 place-items-center [&_svg]:size-12">
+            <MarbleIcon />
+          </div>
+        </div>
         <div className="space-y-1">
           <h1 className="font-semibold text-xl">
             {appName} wants to access Marble
@@ -394,12 +420,7 @@ function ConsentForm({
 function Shell({ children }: { children: React.ReactNode }) {
   return (
     <main className="flex min-h-dvh items-center justify-center p-6">
-      <div className="flex w-full max-w-md flex-col gap-6">
-        <div className="self-center">
-          <MarbleIcon />
-        </div>
-        {children}
-      </div>
+      <div className="flex w-full max-w-md flex-col gap-6">{children}</div>
     </main>
   );
 }
@@ -407,6 +428,7 @@ function Shell({ children }: { children: React.ReactNode }) {
 function Notice({ title, message }: { title: string; message: string }) {
   return (
     <div className="flex flex-col items-center gap-3 text-center">
+      <MarbleIcon />
       <HugeiconsIcon
         className="text-destructive"
         icon={Alert02Icon}
