@@ -9,6 +9,7 @@ import {
   fetchClientMetadataResource,
   looksLikeJwt,
   revokeOAuthGrant,
+  tokenRequestClientId,
   verifyOAuthAccessToken,
   WORKSPACE_CLAIM,
 } from "./oauth";
@@ -356,36 +357,53 @@ describe("MCP OAuth", () => {
     });
     expect((await verify(first.access_token)).ok).toBe(true);
 
+    // Revoke at the start of a second and reconnect straight away, with no
+    // other token request in between, so the new token is requested in the
+    // same second as the revocation.
+    const msIntoSecond = Date.now() % 1000;
+    await new Promise((resolve) => setTimeout(resolve, 1000 - msIntoSecond));
+    const revokedAt = Date.now();
     await revokeOAuthGrant(testDb.db, {
       clientId,
       userId: user.id,
       workspaceId: user.workspaceId,
     });
-    expect(await verify(first.access_token)).toMatchObject({ ok: false });
-    expect(
-      (await refresh(clientId, first.refresh_token ?? "")).status
-    ).toBeGreaterThanOrEqual(400);
-
-    // Reconnecting at once creates a new grant, possibly within the same
-    // second, which the old token must still fail.
     const second = await connect({
       user,
       clientId,
       workspaceId: user.workspaceId,
       scope: "content:read offline_access",
     });
-    expect((await verify(first.access_token)).ok).toBe(false);
+    // Issuance waited for the next second rather than minting a token that
+    // can't be told apart from the revoked grant's.
+    expect(Date.now()).toBeGreaterThanOrEqual(
+      Math.floor(revokedAt / 1000) * 1000 + 1000
+    );
 
-    // The token from the immediate reconnect works straight away, and so
-    // does one refreshed from it.
+    // The new token works at once; the old one and its refresh token don't.
     expect((await verify(second.access_token)).ok).toBe(true);
+    expect(await verify(first.access_token)).toMatchObject({ ok: false });
+    expect(
+      (await refresh(clientId, first.refresh_token ?? "")).status
+    ).toBeGreaterThanOrEqual(400);
+
     const refreshed = await refresh(clientId, second.refresh_token ?? "");
     expect(refreshed.status).toBe(200);
     const { access_token } = (await refreshed.json()) as {
       access_token: string;
     };
     expect((await verify(access_token)).ok).toBe(true);
-    expect((await verify(first.access_token)).ok).toBe(false);
+  });
+
+  it("finds the client of a token request in the body or Basic auth", () => {
+    expect(tokenRequestClientId({ client_id: "abc" }, null)).toBe("abc");
+    const basic = `Basic ${btoa(`${encodeURIComponent("https://x.example/c")}:secret`)}`;
+    expect(tokenRequestClientId({ grant_type: "refresh_token" }, basic)).toBe(
+      "https://x.example/c"
+    );
+    expect(tokenRequestClientId({}, "Bearer abc")).toBeNull();
+    expect(tokenRequestClientId({}, "Basic !!!")).toBeNull();
+    expect(tokenRequestClientId(undefined, undefined)).toBeNull();
   });
 
   it("narrows an existing grant when the user unchecks write access", async () => {
@@ -501,13 +519,13 @@ describe("MCP OAuth", () => {
       user,
       clientId,
       workspaceId: user.workspaceId,
-      scope: "content:read",
+      scope: "content:read offline_access",
     });
     const b = await connect({
       user,
       clientId,
       workspaceId: second.id,
-      scope: "content:read",
+      scope: "content:read offline_access",
     });
 
     await revokeOAuthGrant(testDb.db, {
@@ -520,6 +538,13 @@ describe("MCP OAuth", () => {
       ok: true,
       actor: { workspaceId: second.id },
     });
+
+    // The app retrying the revoked workspace's refresh token fails without
+    // cutting off its connection to the other workspace.
+    expect(
+      (await refresh(clientId, a.refresh_token ?? "")).status
+    ).toBeGreaterThanOrEqual(400);
+    expect((await refresh(clientId, b.refresh_token ?? "")).status).toBe(200);
 
     // If the active workspace changes after the page loaded (another tab),
     // the page's choice no longer matches and nothing is granted.

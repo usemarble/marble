@@ -60,6 +60,7 @@ import {
 import {
   fetchClientMetadataResource,
   OAUTH_SCOPES,
+  tokenRequestClientId,
   WORKSPACE_CLAIM,
   waitPastRecentRevocation,
 } from "./oauth";
@@ -271,10 +272,12 @@ export function createAuth({ db, env }: { db: DbClient; env: AuthEnv }) {
         }
 
         if (ctx.path === "/oauth2/token") {
-          const clientId = getBodyString(ctx.body, "client_id");
-          if (clientId) {
-            await waitPastRecentRevocation(db, clientId);
-          }
+          // Covers client_id in the body and HTTP Basic client auth; with
+          // neither, any recent revocation holds the request.
+          await waitPastRecentRevocation(
+            db,
+            tokenRequestClientId(ctx.body, ctx.headers?.get("authorization"))
+          );
           return;
         }
 

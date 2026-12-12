@@ -114,7 +114,8 @@ describe("connections", () => {
     const refresh = await testDb.db.query.oauthRefreshToken.findFirst({
       where: eq(oauthRefreshToken.clientId, teammatesGrant.clientId),
     });
-    expect(refresh?.revoked).toBeInstanceOf(Date);
+    // Revocation deletes the grant's tokens.
+    expect(refresh).toBeUndefined();
   });
 
   it("doesn't reach grants in another workspace", async () => {

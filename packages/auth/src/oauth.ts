@@ -8,7 +8,7 @@ import {
   verification,
 } from "@marble/db/schema";
 import type { Redis } from "@upstash/redis";
-import { and, eq, gt, isNull, like } from "drizzle-orm";
+import { and, eq, gt, like } from "drizzle-orm";
 import {
   decodeProtectedHeader,
   importJWK,
@@ -73,15 +73,22 @@ function revocationMarkerId(grant: {
  * one of its grants was revoked. Revocations are rare, so this almost never
  * waits, and when it does it's for under a second.
  */
-export async function waitPastRecentRevocation(db: DbClient, clientId: string) {
+export async function waitPastRecentRevocation(
+  db: DbClient,
+  clientId: string | null
+) {
   const now = Date.now();
   const currentSecond = Math.floor(now / 1000) * 1000;
+  // With no client id to go on, any client's recent revocation counts.
+  const prefix = clientId
+    ? `oauth-grant-revoked:${clientId}:`
+    : "oauth-grant-revoked:";
   const recent = await db
     .select({ value: verification.value })
     .from(verification)
     .where(
       and(
-        like(verification.identifier, `oauth-grant-revoked:${clientId}:%`),
+        like(verification.identifier, `${prefix}%`),
         gt(verification.expiresAt, new Date(now))
       )
     );
@@ -89,6 +96,37 @@ export async function waitPastRecentRevocation(db: DbClient, clientId: string) {
     await new Promise((resolve) =>
       setTimeout(resolve, currentSecond + 1000 - now + 5)
     );
+  }
+}
+
+/**
+ * The client a token request is for: `client_id` in the form body, or the
+ * user part of HTTP Basic client authentication (RFC 6749 section 2.3.1,
+ * where the id is form-encoded before base64). Null when neither is present.
+ */
+export function tokenRequestClientId(
+  body: unknown,
+  authorization: string | null | undefined
+): string | null {
+  const fromBody =
+    body && typeof body === "object"
+      ? (body as Record<string, unknown>).client_id
+      : undefined;
+  if (typeof fromBody === "string" && fromBody) {
+    return fromBody;
+  }
+  const match = /^Basic\s+(\S+)$/i.exec(authorization?.trim() ?? "");
+  if (!match?.[1]) {
+    return null;
+  }
+  try {
+    const decoded = atob(match[1]);
+    const separator = decoded.indexOf(":");
+    const user = separator === -1 ? decoded : decoded.slice(0, separator);
+    const clientId = decodeURIComponent(user.replace(/\+/g, " "));
+    return clientId || null;
+  } catch {
+    return null;
   }
 }
 
@@ -287,26 +325,26 @@ export async function revokeOAuthGrant(
           eq(oauthConsent.referenceId, grant.workspaceId)
         )
       );
+    // Tokens are deleted, not marked revoked. Better Auth treats a revoked
+    // refresh token presented again as a replay and invalidates every refresh
+    // token of that client and user, which would also cut off the same app's
+    // connections to other workspaces. A deleted one is simply not found.
     await tx
-      .update(oauthRefreshToken)
-      .set({ revoked: now })
-      .where(
-        and(
-          eq(oauthRefreshToken.clientId, grant.clientId),
-          eq(oauthRefreshToken.userId, grant.userId),
-          eq(oauthRefreshToken.referenceId, grant.workspaceId),
-          isNull(oauthRefreshToken.revoked)
-        )
-      );
-    await tx
-      .update(oauthAccessToken)
-      .set({ revoked: now })
+      .delete(oauthAccessToken)
       .where(
         and(
           eq(oauthAccessToken.clientId, grant.clientId),
           eq(oauthAccessToken.userId, grant.userId),
-          eq(oauthAccessToken.referenceId, grant.workspaceId),
-          isNull(oauthAccessToken.revoked)
+          eq(oauthAccessToken.referenceId, grant.workspaceId)
+        )
+      );
+    await tx
+      .delete(oauthRefreshToken)
+      .where(
+        and(
+          eq(oauthRefreshToken.clientId, grant.clientId),
+          eq(oauthRefreshToken.userId, grant.userId),
+          eq(oauthRefreshToken.referenceId, grant.workspaceId)
         )
       );
   });
