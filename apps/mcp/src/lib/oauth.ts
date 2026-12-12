@@ -1,4 +1,10 @@
-import { createRemoteJWKSet, type JWTPayload, jwtVerify } from "jose";
+import {
+  createRemoteJWKSet,
+  decodeJwt,
+  errors,
+  type JWTPayload,
+  jwtVerify,
+} from "jose";
 import type { Env } from "@/types";
 
 /**
@@ -89,13 +95,30 @@ function jwksFor(issuer: string) {
 }
 
 /**
+ * jose errors that mean the token itself is bad. Anything else (a JWKS fetch
+ * that timed out or failed) says nothing about the token.
+ */
+const CREDENTIAL_ERRORS = [
+  errors.JWTExpired,
+  errors.JWTClaimValidationFailed,
+  errors.JWTInvalid,
+  errors.JWSInvalid,
+  errors.JWSSignatureVerificationFailed,
+  errors.JWKSNoMatchingKey,
+  errors.JWKSMultipleMatchingKeys,
+  errors.JOSEAlgNotAllowed,
+  errors.JOSENotSupported,
+];
+
+/**
  * Checks signature, issuer, audience (this MCP resource) and expiry. Returns
- * null for any failure: the caller answers with an `invalid_token` challenge.
+ * the claims, null for a bad token (answer with an `invalid_token`
+ * challenge), or "unavailable" when the signing keys couldn't be fetched.
  */
 export async function verifyAccessToken(
   env: Env,
   token: string
-): Promise<JWTPayload | null> {
+): Promise<JWTPayload | null | "unavailable"> {
   try {
     const { payload } = await jwtVerify(token, jwksFor(env.OAUTH_ISSUER), {
       issuer: env.OAUTH_ISSUER,
@@ -104,7 +127,42 @@ export async function verifyAccessToken(
       requiredClaims: ["sub", "azp", "exp"],
     });
     return payload;
+  } catch (error) {
+    if (CREDENTIAL_ERRORS.some((type) => error instanceof type)) {
+      return null;
+    }
+    console.error("Could not verify an OAuth access token", error);
+    return "unavailable";
+  }
+}
+
+export function temporarilyUnavailableResponse() {
+  return new Response(
+    JSON.stringify({
+      jsonrpc: "2.0",
+      error: {
+        code: -32_603,
+        message:
+          "Marble sign-in is temporarily unavailable. Try again shortly.",
+      },
+      id: null,
+    }),
+    {
+      status: 503,
+      headers: { "Content-Type": "application/json", "Retry-After": "5" },
+    }
+  );
+}
+
+/**
+ * The scopes an OAuth access token carries, read without verifying it. Only
+ * for failing fast before work the API would refuse anyway; the API verifies.
+ */
+export function oauthTokenScopes(token: string) {
+  try {
+    const { scope } = decodeJwt(token);
+    return typeof scope === "string" ? scope.split(" ").filter(Boolean) : [];
   } catch {
-    return null;
+    return [];
   }
 }

@@ -61,6 +61,7 @@ import {
   fetchClientMetadataResource,
   OAUTH_SCOPES,
   WORKSPACE_CLAIM,
+  waitPastRecentRevocation,
 } from "./oauth";
 import { startWorkspaceCheckout } from "./polar/checkout";
 import { createPolarAuthClient } from "./polar/client";
@@ -146,6 +147,27 @@ export function createAuth({ db, env }: { db: DbClient; env: AuthEnv }) {
   // Deleting a workspace removes its members before afterDeleteOrganization
   // runs, so their IDs are read first to clear their cached memberships.
   const membersOfDeletedWorkspaces = new Map<string, string[]>();
+
+  /**
+   * The consent page names the workspace it showed. If the session's active
+   * workspace changed since (another tab), refuse rather than grant access to
+   * a workspace the user didn't pick. Required whenever the page drives the
+   * flow; MCP clients never call these endpoints themselves.
+   */
+  async function assertShownWorkspace(ctx: { body?: unknown }) {
+    const shownWorkspaceId = getBodyString(ctx.body, "workspaceId");
+    const session = await getSessionFromCtx(ctx as never);
+    const activeWorkspaceId = session
+      ? activeWorkspaceOf(session.session)
+      : null;
+    if (!(shownWorkspaceId && shownWorkspaceId === activeWorkspaceId)) {
+      throw new APIError("BAD_REQUEST", {
+        error: "invalid_request",
+        error_description:
+          "The selected workspace changed. Reload the page and try again.",
+      });
+    }
+  }
 
   async function narrowExistingGrant(ctx: {
     body?: unknown;
@@ -237,6 +259,9 @@ export function createAuth({ db, env }: { db: DbClient; env: AuthEnv }) {
         }
 
         if (ctx.path === "/oauth2/continue") {
+          // The workspace shown on the page must still be the active one, or
+          // a switch in another tab could bind the grant elsewhere.
+          await assertShownWorkspace(ctx);
           // The consent page sends the permissions the user left checked. If
           // the app already holds a broader grant for this workspace, narrow
           // it first: Better Auth would otherwise skip consent and reissue
@@ -245,23 +270,17 @@ export function createAuth({ db, env }: { db: DbClient; env: AuthEnv }) {
           return;
         }
 
+        if (ctx.path === "/oauth2/token") {
+          const clientId = getBodyString(ctx.body, "client_id");
+          if (clientId) {
+            await waitPastRecentRevocation(db, clientId);
+          }
+          return;
+        }
+
         if (ctx.path === "/oauth2/consent") {
-          // The consent page names the workspace it showed. If the active
-          // workspace changed since (another tab), refuse rather than grant
-          // access to a workspace the user didn't see on the screen.
-          const shownWorkspaceId = getBodyString(ctx.body, "workspaceId");
-          if (ctx.body?.accept === true && shownWorkspaceId) {
-            const session = await getSessionFromCtx(ctx);
-            const activeWorkspaceId = (
-              session?.session as { activeOrganizationId?: string | null }
-            )?.activeOrganizationId;
-            if (shownWorkspaceId !== activeWorkspaceId) {
-              throw new APIError("BAD_REQUEST", {
-                error: "invalid_request",
-                error_description:
-                  "The selected workspace changed. Reload the page and try again.",
-              });
-            }
+          if (ctx.body?.accept === true) {
+            await assertShownWorkspace(ctx);
           }
           return;
         }

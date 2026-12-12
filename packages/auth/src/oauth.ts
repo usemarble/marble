@@ -8,7 +8,7 @@ import {
   verification,
 } from "@marble/db/schema";
 import type { Redis } from "@upstash/redis";
-import { and, eq, gt, isNull } from "drizzle-orm";
+import { and, eq, gt, isNull, like } from "drizzle-orm";
 import {
   decodeProtectedHeader,
   importJWK,
@@ -64,6 +64,32 @@ function revocationMarkerId(grant: {
   workspaceId: string;
 }) {
   return `oauth-grant-revoked:${grant.clientId}:${grant.userId}:${grant.workspaceId}`;
+}
+
+/**
+ * Access-token `iat` has whole-second precision, so a token issued in the same
+ * second as a revocation can't be told apart from one issued just before it.
+ * Before issuing tokens to a client, wait out the rest of any second in which
+ * one of its grants was revoked. Revocations are rare, so this almost never
+ * waits, and when it does it's for under a second.
+ */
+export async function waitPastRecentRevocation(db: DbClient, clientId: string) {
+  const now = Date.now();
+  const currentSecond = Math.floor(now / 1000) * 1000;
+  const recent = await db
+    .select({ value: verification.value })
+    .from(verification)
+    .where(
+      and(
+        like(verification.identifier, `oauth-grant-revoked:${clientId}:%`),
+        gt(verification.expiresAt, new Date(now))
+      )
+    );
+  if (recent.some((row) => Number(row.value) >= currentSecond)) {
+    await new Promise((resolve) =>
+      setTimeout(resolve, currentSecond + 1000 - now + 5)
+    );
+  }
 }
 
 export function parseScopes(scope: unknown): string[] {
@@ -192,7 +218,8 @@ export async function verifyOAuthAccessToken({
   }
   // A grant recreated within the same second as a revocation shares its
   // rounded creation time with tokens from the revoked grant, so revocation
-  // also leaves a marker, kept in milliseconds, that older tokens fail.
+  // also leaves a marker, kept in milliseconds, that older tokens fail. New
+  // tokens are never issued in that second (`waitPastRecentRevocation`).
   const markers = await db
     .select({ value: verification.value })
     .from(verification)
@@ -286,6 +313,35 @@ export async function revokeOAuthGrant(
 }
 
 const CIMD_MAX_BYTES = 64 * 1024;
+
+/** Reads a body, cancelling it as soon as it passes `limit` bytes. */
+async function readLimited(response: Response, limit: number) {
+  if (!response.body) {
+    return new Uint8Array();
+  }
+  const reader = response.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) {
+      break;
+    }
+    size += value.byteLength;
+    if (size > limit) {
+      await reader.cancel();
+      throw new TypeError("Client metadata document is too large");
+    }
+    chunks.push(value);
+  }
+  const body = new Uint8Array(size);
+  let offset = 0;
+  for (const chunk of chunks) {
+    body.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  return body;
+}
 const CIMD_TIMEOUT_MS = 5000;
 
 /**
@@ -320,10 +376,12 @@ export async function fetchClientMetadataResource(
     return new Response(null, { status: response.status });
   }
 
-  const body = await response.arrayBuffer();
-  if (body.byteLength > CIMD_MAX_BYTES) {
+  const declared = Number(response.headers.get("content-length"));
+  if (declared > CIMD_MAX_BYTES) {
+    await response.body?.cancel();
     throw new TypeError("Client metadata document is too large");
   }
+  const body = await readLimited(response, CIMD_MAX_BYTES);
   return new Response(body, {
     status: response.status,
     headers: response.headers,

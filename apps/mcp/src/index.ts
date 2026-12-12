@@ -1,6 +1,7 @@
 import { Hono } from "hono";
 import { cors } from "hono/cors";
 import { trimTrailingSlash } from "hono/trailing-slash";
+import { MCP_CORS } from "./lib/cors";
 import {
   PROTECTED_RESOURCE_METADATA_PATH,
   protectedResourceMetadata,
@@ -55,6 +56,10 @@ for (const path of [
     return c.json(protectedResourceMetadata(c.env));
   });
 }
+// The 401 challenge and preflights are answered before the MCP handler runs,
+// so CORS for /mcp is applied here.
+app.use("/mcp", cors(MCP_CORS));
+app.use("/mcp/*", cors(MCP_CORS));
 app.route("/mcp", mcpRoute);
 
 export default app;

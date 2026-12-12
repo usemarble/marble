@@ -40,9 +40,14 @@ export default async function OAuthConsentPage(props: PageProps) {
   }
 
   const session = await getServerSession();
-  if (!session?.user.emailVerified) {
+  const returnTo = encodeURIComponent(`/oauth/consent?${oauthQuery}`);
+  if (!session) {
+    redirect(`/login?from=${returnTo}`);
+  }
+  if (!session.user.emailVerified) {
+    // Signed in but unverified: finish verification, then come back here.
     redirect(
-      `/login?from=${encodeURIComponent(`/oauth/consent?${oauthQuery}`)}`
+      `/verify?email=${encodeURIComponent(session.user.email)}&from=${returnTo}`
     );
   }
 

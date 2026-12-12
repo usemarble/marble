@@ -7,6 +7,7 @@ import {
   AvatarFallback,
   AvatarImage,
 } from "@marble/ui/components/avatar";
+import { Button } from "@marble/ui/components/button";
 import { Checkbox } from "@marble/ui/components/checkbox";
 import { Label } from "@marble/ui/components/label";
 import { RadioGroup, RadioGroupItem } from "@marble/ui/components/radio-group";
@@ -106,9 +107,13 @@ function ConsentForm({
     staleTime: Number.POSITIVE_INFINITY,
   });
 
-  const { data: workspaces, isLoading: loadingWorkspaces } = useQuery(
-    orpc.workspaces.list.queryOptions()
-  );
+  const {
+    data: workspaces,
+    isLoading: loadingWorkspaces,
+    isError: workspacesFailed,
+    isFetching: refetchingWorkspaces,
+    refetch: refetchWorkspaces,
+  } = useQuery(orpc.workspaces.list.queryOptions());
 
   const selectedWorkspaceId =
     workspaceId ??
@@ -150,6 +155,8 @@ function ConsentForm({
             postLogin: true,
             oauth_query: oauthQuery,
             scope: grantedScopes.join(" "),
+            // The server refuses if this is no longer the active workspace.
+            workspaceId: selectedWorkspaceId,
           },
         }
       );
@@ -202,15 +209,21 @@ function ConsentForm({
   async function cancel() {
     setPending("cancel");
     setError(null);
-    const denied = await authClient.$fetch<RedirectResponse>(
-      "/oauth2/consent",
-      { method: "POST", body: { accept: false, oauth_query: oauthQuery } }
-    );
-    if (denied.data?.url) {
-      window.location.assign(denied.data.url);
-      return;
+    try {
+      const denied = await authClient.$fetch<RedirectResponse>(
+        "/oauth2/consent",
+        { method: "POST", body: { accept: false, oauth_query: oauthQuery } }
+      );
+      if (denied.data?.url) {
+        window.location.assign(denied.data.url);
+        return;
+      }
+      setError(denied.error?.message ?? "Could not cancel the request");
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : "Could not cancel the request"
+      );
     }
-    setError(denied.error?.message ?? "Could not cancel the request");
     setPending(null);
   }
 
@@ -265,6 +278,20 @@ function ConsentForm({
         <h2 className="font-medium text-sm">Workspace</h2>
         {loadingWorkspaces ? (
           <p className="text-muted-foreground text-sm">Loading workspaces…</p>
+        ) : workspacesFailed ? (
+          <div className="flex items-center justify-between gap-3 rounded-xl border p-3">
+            <p className="text-destructive text-sm" role="alert">
+              Couldn&apos;t load your workspaces.
+            </p>
+            <Button
+              disabled={refetchingWorkspaces}
+              onClick={() => refetchWorkspaces()}
+              size="sm"
+              variant="outline"
+            >
+              Try again
+            </Button>
+          </div>
         ) : (
           <RadioGroup
             onValueChange={(value) => setWorkspaceId(String(value))}

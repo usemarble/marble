@@ -156,8 +156,11 @@ async function connect(options: {
   workspaceId: string;
   scope: string;
   acceptScope?: string;
+  /** The workspace the consent page showed, if not the active one. */
+  shownWorkspaceId?: string;
 }) {
   const { user, clientId, workspaceId, scope } = options;
+  const shownWorkspaceId = options.shownWorkspaceId ?? workspaceId;
   const { verifier, challenge } = await pkce();
   const authorizeUrl = new URLSearchParams({
     response_type: "code",
@@ -191,6 +194,7 @@ async function connect(options: {
     postLogin: true,
     oauth_query: pickerUrl.search.slice(1),
     scope: accepted,
+    workspaceId: shownWorkspaceId,
   });
   const { url: consentUrl } = (await continued.json()) as { url: string };
   let callbackUrl = consentUrl;
@@ -201,7 +205,7 @@ async function connect(options: {
       accept: true,
       scope: accepted,
       oauth_query: consentPage.search.slice(1),
-      workspaceId,
+      workspaceId: shownWorkspaceId,
     });
     ({ url: callbackUrl } = (await consented.json()) as { url: string });
   }
@@ -372,8 +376,9 @@ describe("MCP OAuth", () => {
     });
     expect((await verify(first.access_token)).ok).toBe(false);
 
-    // The new grant works: a token refreshed from it verifies.
-    await new Promise((resolve) => setTimeout(resolve, 1100));
+    // The token from the immediate reconnect works straight away, and so
+    // does one refreshed from it.
+    expect((await verify(second.access_token)).ok).toBe(true);
     const refreshed = await refresh(clientId, second.refresh_token ?? "");
     expect(refreshed.status).toBe(200);
     const { access_token } = (await refreshed.json()) as {
@@ -515,5 +520,17 @@ describe("MCP OAuth", () => {
       ok: true,
       actor: { workspaceId: second.id },
     });
+
+    // If the active workspace changes after the page loaded (another tab),
+    // the page's choice no longer matches and nothing is granted.
+    await expect(
+      connect({
+        user,
+        clientId,
+        workspaceId: second.id,
+        shownWorkspaceId: user.workspaceId,
+        scope: "content:read",
+      })
+    ).rejects.toThrow();
   });
 });
