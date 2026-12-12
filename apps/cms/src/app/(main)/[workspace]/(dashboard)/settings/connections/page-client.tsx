@@ -82,7 +82,7 @@ function ConnectionRow({
           />
         </CollapsibleTrigger>
         <CollapsibleContent className="px-4 pb-4 sm:pl-17">
-          <dl className="grid grid-cols-[auto_1fr] gap-x-5 gap-y-2 border-t border-dashed pt-4 text-[13px]">
+          <dl className="grid grid-cols-[auto_1fr] gap-x-5 gap-y-2 pt-1 text-[13px]">
             <dt className="text-muted-foreground">Account</dt>
             <dd className="break-all">{connectedBy.email}</dd>
             <dt className="text-muted-foreground">Connected</dt>
@@ -103,10 +103,10 @@ function ConnectionRow({
             </dd>
           </dl>
           <Button
-            className="mt-4 text-destructive"
+            className="mt-4"
             onClick={onRevoke}
             size="sm"
-            variant="outline"
+            variant="destructive-soft"
           >
             Revoke access
           </Button>
@@ -194,7 +194,7 @@ function PageClient() {
         description="Select an app to review its permissions or revoke access to this workspace."
         title="Connected apps"
       >
-        <ul className="divide-y overflow-hidden rounded-[15px] border bg-background">
+        <ul className="divide-y overflow-hidden rounded-[15px] bg-background">
           {connections.map((connection) => (
             <ConnectionRow
               connection={connection}

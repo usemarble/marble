@@ -431,6 +431,24 @@ describe("MCP OAuth", () => {
     expect((await verify(fresh.access_token)).ok).toBe(true);
   });
 
+  it("omits refresh access when Stay connected is turned off", async () => {
+    const user = await signUp("no-refresh");
+    const clientId = await registerClient();
+    const tokens = await connect({
+      user,
+      clientId,
+      workspaceId: user.workspaceId,
+      scope: "content:read content:write offline_access",
+      acceptScope: "content:read content:write",
+    });
+    expect(tokens.refresh_token).toBeUndefined();
+    const result = await verify(tokens.access_token);
+    expect(result.ok && result.actor.scopes).toEqual([
+      "content:read",
+      "content:write",
+    ]);
+  });
+
   it("narrows an existing grant when the user unchecks write access", async () => {
     const user = await signUp("narrow");
     const clientId = await registerClient();

@@ -1,12 +1,6 @@
 "use client";
 
-import {
-  Alert02Icon,
-  Clock01Icon,
-  Edit02Icon,
-  SecurityCheckIcon,
-  ViewIcon,
-} from "@hugeicons/core-free-icons";
+import { Alert02Icon, SecurityCheckIcon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
 import {
   Avatar,
@@ -27,9 +21,10 @@ import { connectorOrigin } from "@marble/utils/connector-origin";
 import { useQuery } from "@tanstack/react-query";
 import { createAuthClient } from "better-auth/client";
 import Link from "next/link";
-import { useState } from "react";
+import { useId, useState } from "react";
 import { ConnectorIcon } from "@/components/icons/connector";
 import MarbleIcon from "@/components/icons/marble";
+import { SettingsSection } from "@/components/settings/section";
 import { AsyncButton } from "@/components/ui/async-button";
 import { env } from "@/env";
 import { organization } from "@/lib/auth/client";
@@ -114,6 +109,7 @@ function ConsentForm({
   // Write access is optional only when read access was also requested, so a
   // reduced grant still lets the client do something.
   const [allowWrite, setAllowWrite] = useState(wantsWrite);
+  const [allowOffline, setAllowOffline] = useState(wantsOffline);
   const [pending, setPending] = useState<"authorize" | "cancel" | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -148,9 +144,12 @@ function ConsentForm({
 
   const redirectUri = new URLSearchParams(oauthQuery).get("redirect_uri");
   const appName = client?.client_name?.trim() || "This application";
-  const grantedScopes = scopes.filter(
-    (scope) => scope !== WRITE_SCOPE || allowWrite || !wantsRead
-  );
+  const grantedScopes = scopes.filter((scope) => {
+    if (scope === OFFLINE_SCOPE) {
+      return allowOffline;
+    }
+    return scope !== WRITE_SCOPE || allowWrite || !wantsRead;
+  });
 
   async function authorize() {
     if (!selectedWorkspaceId) {
@@ -353,69 +352,38 @@ function ConsentForm({
         </p>
       </div>
 
-      <section className="space-y-2">
-        <h2 className="font-medium text-sm">Permissions</h2>
-        <ul className="divide-y rounded-xl border text-sm">
+      <SettingsSection
+        description="Choose what this app can do in your workspace."
+        title="Permissions"
+      >
+        <ul className="divide-y overflow-hidden rounded-[15px] bg-background text-sm">
           {wantsRead || wantsWrite ? (
-            <li className="flex gap-3 p-3.5">
-              <HugeiconsIcon
-                className="mt-0.5 shrink-0 text-muted-foreground"
-                icon={ViewIcon}
-                size={18}
-              />
-              <div>
-                <p className="font-medium">Read content</p>
-                <p className="text-[13px] text-muted-foreground">
-                  View posts, including drafts, authors, categories, tags, media
-                  and custom fields.
-                </p>
-              </div>
-            </li>
+            <PermissionRow
+              checked
+              description="View posts, including drafts, authors, categories, tags, media and custom fields."
+              title="Read content"
+            />
           ) : null}
           {wantsWrite ? (
-            <li className="flex items-start gap-3 p-3.5">
-              <HugeiconsIcon
-                className="mt-0.5 shrink-0 text-muted-foreground"
-                icon={Edit02Icon}
-                size={18}
-              />
-              <div className="flex-1">
-                <p className="font-medium">Write content</p>
-                <p
-                  className="text-[13px] text-muted-foreground"
-                  id="write-description"
-                >
-                  Create, edit, publish and delete content, and upload media.
-                </p>
-              </div>
-              {wantsRead ? (
-                <Switch
-                  aria-describedby="write-description"
-                  aria-label="Write content"
-                  checked={allowWrite}
-                  disabled={pending !== null}
-                  onCheckedChange={setAllowWrite}
-                />
-              ) : null}
-            </li>
+            <PermissionRow
+              checked={allowWrite}
+              description="Create, edit, publish and delete content, and upload media."
+              onChange={wantsRead ? setAllowWrite : undefined}
+              pending={pending !== null}
+              title="Write content"
+            />
           ) : null}
           {wantsOffline ? (
-            <li className="flex gap-3 p-3.5">
-              <HugeiconsIcon
-                className="mt-0.5 shrink-0 text-muted-foreground"
-                icon={Clock01Icon}
-                size={18}
-              />
-              <div>
-                <p className="font-medium">Stay connected</p>
-                <p className="text-[13px] text-muted-foreground">
-                  Refresh access without asking you to sign in again.
-                </p>
-              </div>
-            </li>
+            <PermissionRow
+              checked={allowOffline}
+              description="Refresh access without asking you to sign in again."
+              onChange={wantsRead || wantsWrite ? setAllowOffline : undefined}
+              pending={pending !== null}
+              title="Stay connected"
+            />
           ) : null}
         </ul>
-      </section>
+      </SettingsSection>
       <div className="flex min-w-0 items-center justify-center gap-2 text-[13px] text-muted-foreground">
         <Avatar className="size-6 shrink-0">
           {user.image ? <AvatarImage alt="" src={user.image} /> : null}
@@ -468,6 +436,46 @@ function ConsentForm({
         </Link>
       </p>
     </Shell>
+  );
+}
+
+function PermissionRow({
+  title,
+  description,
+  checked,
+  pending,
+  onChange,
+}: {
+  title: string;
+  description: string;
+  checked: boolean;
+  pending?: boolean;
+  onChange?: (checked: boolean) => void;
+}) {
+  const descriptionId = useId();
+  return (
+    <li className="flex items-start gap-3 p-3.5">
+      <div className="min-w-0 flex-1">
+        <p className="font-medium">
+          {title}
+          {onChange ? null : (
+            <span className="ml-2 font-normal text-muted-foreground text-xs">
+              Required
+            </span>
+          )}
+        </p>
+        <p className="text-[13px] text-muted-foreground" id={descriptionId}>
+          {description}
+        </p>
+      </div>
+      <Switch
+        aria-describedby={descriptionId}
+        aria-label={onChange ? title : `${title}, required`}
+        checked={checked}
+        disabled={!onChange || pending}
+        onCheckedChange={onChange}
+      />
+    </li>
   );
 }
 
