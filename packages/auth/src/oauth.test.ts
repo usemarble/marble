@@ -1,5 +1,5 @@
 import { createRecordId } from "@marble/db/id";
-import { member, verification, workspace } from "@marble/db/schema";
+import { member, oauthConsent, workspace } from "@marble/db/schema";
 import { createTestDatabase, type TestDatabase } from "@marble/db/testing";
 import { Redis } from "@upstash/redis";
 import { eq } from "drizzle-orm";
@@ -8,9 +8,9 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createAuth } from "./index";
 import {
   fetchClientMetadataResource,
+  GRANTS_CLAIM,
   looksLikeJwt,
   revokeOAuthGrant,
-  tokenRequestClientId,
   verifyOAuthAccessToken,
   WORKSPACE_CLAIM,
 } from "./oauth";
@@ -160,8 +160,6 @@ async function connect(options: {
   acceptScope?: string;
   /** The workspace the consent page showed, if not the active one. */
   shownWorkspaceId?: string;
-  /** Runs just before the code is exchanged for tokens. */
-  beforeToken?: () => Promise<void>;
 }) {
   const { user, clientId, workspaceId, scope } = options;
   const shownWorkspaceId = options.shownWorkspaceId ?? workspaceId;
@@ -220,7 +218,6 @@ async function connect(options: {
   check(code, "no authorization code");
 
   // 4. The client exchanges the code.
-  await options.beforeToken?.();
   const token = await call("/oauth2/token", {
     method: "POST",
     headers: { "content-type": "application/x-www-form-urlencoded" },
@@ -361,12 +358,8 @@ describe("MCP OAuth", () => {
     });
     expect((await verify(first.access_token)).ok).toBe(true);
 
-    // Revoke at the start of a second and reconnect straight away, with no
-    // other token request in between, so the new token is requested in the
-    // same second as the revocation.
-    const msIntoSecond = Date.now() % 1000;
-    await new Promise((resolve) => setTimeout(resolve, 1000 - msIntoSecond));
-    const revokedAt = Date.now();
+    // Revoke and reconnect straight away, so the new grant is likely created
+    // in the same second as the revocation.
     await revokeOAuthGrant(testDb.db, {
       clientId,
       userId: user.id,
@@ -378,11 +371,15 @@ describe("MCP OAuth", () => {
       workspaceId: user.workspaceId,
       scope: "content:read offline_access",
     });
-    // Issuance waited for the next second rather than minting a token that
-    // can't be told apart from the revoked grant's.
-    expect(Date.now()).toBeGreaterThanOrEqual(
-      Math.floor(revokedAt / 1000) * 1000 + 1000
-    );
+    // The new token names the new grant, not the revoked one, so the old
+    // token fails however close together the two were issued.
+    const grant = await testDb.db.query.oauthConsent.findFirst({
+      where: eq(oauthConsent.clientId, clientId),
+    });
+    const oldGrants = decodeJwt(first.access_token)[GRANTS_CLAIM];
+    const newGrants = decodeJwt(second.access_token)[GRANTS_CLAIM];
+    expect(newGrants).toEqual([grant?.id]);
+    expect(oldGrants).not.toContain(grant?.id);
 
     // The new token works at once; the old one and its refresh token don't.
     expect((await verify(second.access_token)).ok).toBe(true);
@@ -397,53 +394,6 @@ describe("MCP OAuth", () => {
       access_token: string;
     };
     expect((await verify(access_token)).ok).toBe(true);
-  });
-
-  it("holds token issuance past a revocation in the same second", async () => {
-    const user = await signUp("same-second");
-    const clientId = await registerClient();
-    let markedAt = 0;
-    let issuedAfter = 0;
-    const tokens = await connect({
-      user,
-      clientId,
-      workspaceId: user.workspaceId,
-      scope: "content:read",
-      // A revocation of this grant lands in the same second as the exchange,
-      // every time: the marker is written right before the token request.
-      beforeToken: async () => {
-        markedAt = Date.now();
-        await testDb.db.insert(verification).values({
-          id: createRecordId(),
-          identifier: `oauth-grant-revoked:${clientId}:${user.id}:${user.workspaceId}`,
-          value: String(markedAt),
-          expiresAt: new Date(markedAt + 60_000),
-          createdAt: new Date(markedAt),
-          updatedAt: new Date(markedAt),
-        });
-      },
-    });
-    issuedAfter = Date.now();
-
-    // The request waited for the next second, so the token's iat is later
-    // than the marker and the token is accepted.
-    expect(Math.floor(issuedAfter / 1000)).toBeGreaterThan(
-      Math.floor(markedAt / 1000)
-    );
-    const { iat } = decodeJwt(tokens.access_token);
-    expect((iat ?? 0) * 1000).toBeGreaterThan(markedAt);
-    expect((await verify(tokens.access_token)).ok).toBe(true);
-  });
-
-  it("finds the client of a token request in the body or Basic auth", () => {
-    expect(tokenRequestClientId({ client_id: "abc" }, null)).toBe("abc");
-    const basic = `Basic ${btoa(`${encodeURIComponent("https://x.example/c")}:secret`)}`;
-    expect(tokenRequestClientId({ grant_type: "refresh_token" }, basic)).toBe(
-      "https://x.example/c"
-    );
-    expect(tokenRequestClientId({}, "Bearer abc")).toBeNull();
-    expect(tokenRequestClientId({}, "Basic !!!")).toBeNull();
-    expect(tokenRequestClientId(undefined, undefined)).toBeNull();
   });
 
   it("narrows an existing grant when the user unchecks write access", async () => {

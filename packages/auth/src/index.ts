@@ -59,10 +59,9 @@ import {
 } from "./hooks";
 import {
   fetchClientMetadataResource,
+  GRANTS_CLAIM,
   OAUTH_SCOPES,
-  tokenRequestClientId,
   WORKSPACE_CLAIM,
-  waitPastRecentRevocation,
 } from "./oauth";
 import { startWorkspaceCheckout } from "./polar/checkout";
 import { createPolarAuthClient } from "./polar/client";
@@ -268,16 +267,6 @@ export function createAuth({ db, env }: { db: DbClient; env: AuthEnv }) {
           // it first: Better Auth would otherwise skip consent and reissue
           // the broader scopes.
           await narrowExistingGrant(ctx);
-          return;
-        }
-
-        if (ctx.path === "/oauth2/token") {
-          // Covers client_id in the body and HTTP Basic client auth; with
-          // neither, any recent revocation holds the request.
-          await waitPastRecentRevocation(
-            db,
-            tokenRequestClientId(ctx.body, ctx.headers?.get("authorization"))
-          );
           return;
         }
 
@@ -599,8 +588,26 @@ export function createAuth({ db, env }: { db: DbClient; env: AuthEnv }) {
             return workspaceId;
           },
         },
-        customAccessTokenClaims: ({ referenceId }) =>
-          referenceId ? { [WORKSPACE_CLAIM]: referenceId } : {},
+        // The workspace, and the grants the user holds in it, which lets a
+        // revoked-then-recreated grant reject the old grant's tokens.
+        customAccessTokenClaims: async ({ user: grantee, referenceId }) => {
+          if (!(referenceId && grantee)) {
+            return {};
+          }
+          const grants = await db
+            .select({ id: oauthConsent.id })
+            .from(oauthConsent)
+            .where(
+              and(
+                eq(oauthConsent.userId, grantee.id),
+                eq(oauthConsent.referenceId, referenceId)
+              )
+            );
+          return {
+            [WORKSPACE_CLAIM]: referenceId,
+            [GRANTS_CLAIM]: grants.map((grant) => grant.id),
+          };
+        },
         // Claude, Codex and Cursor discover their client through CIMD. Some
         // clients and MCP Inspector still register dynamically, so public
         // dynamic registration can be switched on per environment.

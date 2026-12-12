@@ -1,14 +1,12 @@
 import type { DbClient } from "@marble/db";
-import { createRecordId } from "@marble/db/id";
 import {
   jwks,
   oauthAccessToken,
   oauthConsent,
   oauthRefreshToken,
-  verification,
 } from "@marble/db/schema";
 import type { Redis } from "@upstash/redis";
-import { and, eq, gt, like } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import {
   decodeProtectedHeader,
   importJWK,
@@ -53,82 +51,12 @@ export function looksLikeJwt(value: string) {
 }
 
 /**
- * How long a revocation marker outlives the revocation: longer than any access
- * token issued before it can live (one hour).
+ * Access tokens carry the ids of the grants (consent rows) that the user had
+ * in the token's workspace when it was issued. A grant revoked and then
+ * recreated gets a new id, so tokens from the revoked grant stay rejected
+ * whatever their timing, including ones minted while the revocation ran.
  */
-const REVOCATION_MARKER_TTL_MS = 2 * 60 * 60 * 1000;
-
-function revocationMarkerId(grant: {
-  clientId: string;
-  userId: string;
-  workspaceId: string;
-}) {
-  return `oauth-grant-revoked:${grant.clientId}:${grant.userId}:${grant.workspaceId}`;
-}
-
-/**
- * Access-token `iat` has whole-second precision, so a token issued in the same
- * second as a revocation can't be told apart from one issued just before it.
- * Before issuing tokens to a client, wait out the rest of any second in which
- * one of its grants was revoked. Revocations are rare, so this almost never
- * waits, and when it does it's for under a second.
- */
-export async function waitPastRecentRevocation(
-  db: DbClient,
-  clientId: string | null
-) {
-  const now = Date.now();
-  const currentSecond = Math.floor(now / 1000) * 1000;
-  // With no client id to go on, any client's recent revocation counts.
-  const prefix = clientId
-    ? `oauth-grant-revoked:${clientId}:`
-    : "oauth-grant-revoked:";
-  const recent = await db
-    .select({ value: verification.value })
-    .from(verification)
-    .where(
-      and(
-        like(verification.identifier, `${prefix}%`),
-        gt(verification.expiresAt, new Date(now))
-      )
-    );
-  if (recent.some((row) => Number(row.value) >= currentSecond)) {
-    await new Promise((resolve) =>
-      setTimeout(resolve, currentSecond + 1000 - now + 5)
-    );
-  }
-}
-
-/**
- * The client a token request is for: `client_id` in the form body, or the
- * user part of HTTP Basic client authentication (RFC 6749 section 2.3.1,
- * where the id is form-encoded before base64). Null when neither is present.
- */
-export function tokenRequestClientId(
-  body: unknown,
-  authorization: string | null | undefined
-): string | null {
-  const fromBody =
-    body && typeof body === "object"
-      ? (body as Record<string, unknown>).client_id
-      : undefined;
-  if (typeof fromBody === "string" && fromBody) {
-    return fromBody;
-  }
-  const match = /^Basic\s+(\S+)$/i.exec(authorization?.trim() ?? "");
-  if (!match?.[1]) {
-    return null;
-  }
-  try {
-    const decoded = atob(match[1]);
-    const separator = decoded.indexOf(":");
-    const user = separator === -1 ? decoded : decoded.slice(0, separator);
-    const clientId = decodeURIComponent(user.replace(/\+/g, " "));
-    return clientId || null;
-  } catch {
-    return null;
-  }
-}
+export const GRANTS_CLAIM = "marble_grants";
 
 export function parseScopes(scope: unknown): string[] {
   return typeof scope === "string" ? scope.split(" ").filter(Boolean) : [];
@@ -249,29 +177,8 @@ export async function verifyOAuthAccessToken({
   if (!grant) {
     return invalid("This connection was revoked. Reconnect to Marble.");
   }
-  // Consent rows are stored at whole seconds, like `iat`.
-  const grantCreatedAt = Math.floor(grant.createdAt.getTime() / 1000);
-  if (typeof payload.iat !== "number" || payload.iat < grantCreatedAt) {
-    return invalid("This connection was revoked. Reconnect to Marble.");
-  }
-  // A grant recreated within the same second as a revocation shares its
-  // rounded creation time with tokens from the revoked grant, so revocation
-  // also leaves a marker, kept in milliseconds, that older tokens fail. New
-  // tokens are never issued in that second (`waitPastRecentRevocation`).
-  const markers = await db
-    .select({ value: verification.value })
-    .from(verification)
-    .where(
-      and(
-        eq(
-          verification.identifier,
-          revocationMarkerId({ clientId, userId, workspaceId })
-        ),
-        gt(verification.expiresAt, new Date())
-      )
-    );
-  const revokedAt = Math.max(0, ...markers.map((m) => Number(m.value) || 0));
-  if (payload.iat * 1000 <= revokedAt) {
+  const grantIds = payload[GRANTS_CLAIM];
+  if (!(Array.isArray(grantIds) && grantIds.includes(grant.id))) {
     return invalid("This connection was revoked. Reconnect to Marble.");
   }
   if (!scopes.every((scope) => grant.scopes.includes(scope))) {
@@ -297,25 +204,15 @@ export async function verifyOAuthAccessToken({
 }
 
 /**
- * Revokes one grant: removes the consent row and records the revocation time
- * (which immediately invalidates every access token issued under it, see
- * `verifyOAuthAccessToken`), and revokes its refresh and stored access tokens
- * so it can't be refreshed.
+ * Revokes one grant: removes the consent row, which immediately invalidates
+ * every access token issued under it (see `verifyOAuthAccessToken`), and
+ * deletes its refresh and stored access tokens so it can't be refreshed.
  */
 export async function revokeOAuthGrant(
   db: DbClient,
   grant: { clientId: string; userId: string; workspaceId: string }
 ) {
-  const now = new Date();
   await db.transaction(async (tx) => {
-    await tx.insert(verification).values({
-      id: createRecordId(),
-      identifier: revocationMarkerId(grant),
-      value: String(now.getTime()),
-      expiresAt: new Date(now.getTime() + REVOCATION_MARKER_TTL_MS),
-      createdAt: now,
-      updatedAt: now,
-    });
     await tx
       .delete(oauthConsent)
       .where(
