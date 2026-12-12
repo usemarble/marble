@@ -80,7 +80,7 @@ export function registerAuthorTools(
     {
       title: "Get Authors",
       description: "Get a paginated list of authors who have published posts.",
-      annotations: readOnlyAnnotations,
+      annotations: { ...readOnlyAnnotations, title: "Get Authors" },
       inputSchema: paginationInput,
     },
     async ({ limit, page }) =>
@@ -94,7 +94,7 @@ export function registerAuthorTools(
     {
       title: "Get Author",
       description: "Get a single author by ID or slug.",
-      annotations: readOnlyAnnotations,
+      annotations: { ...readOnlyAnnotations, title: "Get Author" },
       inputSchema: identifierInput,
     },
     async ({ identifier }) =>
@@ -111,7 +111,7 @@ export function registerAuthorTools(
     "create_author",
     {
       title: "Create Author",
-      annotations: createAnnotations,
+      annotations: { ...createAnnotations, title: "Create Author" },
       description:
         "Create a new author. Requires write access: a private Marble API key or a connection with content:write. Plan limits apply.",
       inputSchema: {
@@ -130,7 +130,7 @@ export function registerAuthorTools(
       title: "Update Author",
       description:
         "Update an existing author by ID or slug. Requires write access: a private Marble API key or a connection with content:write.",
-      annotations: destructiveAnnotations,
+      annotations: { ...destructiveAnnotations, title: "Update Author" },
       inputSchema: {
         ...identifierInput,
         body: z.object(updateAuthorBody),
@@ -154,7 +154,7 @@ export function registerAuthorTools(
       title: "Delete Author",
       description:
         "Delete an author by ID or slug. Requires write access: a private Marble API key or a connection with content:write.",
-      annotations: destructiveAnnotations,
+      annotations: { ...destructiveAnnotations, title: "Delete Author" },
       inputSchema: identifierInput,
     },
     async ({ identifier }) =>

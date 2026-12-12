@@ -22,7 +22,7 @@ export function registerTagTools(
     {
       title: "Get Tags",
       description: "Get a paginated list of tags.",
-      annotations: readOnlyAnnotations,
+      annotations: { ...readOnlyAnnotations, title: "Get Tags" },
       inputSchema: paginationInput,
     },
     async ({ limit, page }) =>
@@ -36,7 +36,7 @@ export function registerTagTools(
     {
       title: "Get Tag",
       description: "Get a single tag by ID or slug.",
-      annotations: readOnlyAnnotations,
+      annotations: { ...readOnlyAnnotations, title: "Get Tag" },
       inputSchema: identifierInput,
     },
     async ({ identifier }) =>
@@ -53,7 +53,7 @@ export function registerTagTools(
     "create_tag",
     {
       title: "Create Tag",
-      annotations: createAnnotations,
+      annotations: { ...createAnnotations, title: "Create Tag" },
       description:
         "Create a new tag. Requires write access: a private Marble API key or a connection with content:write.",
       inputSchema: {
@@ -72,7 +72,7 @@ export function registerTagTools(
       title: "Update Tag",
       description:
         "Update an existing tag by ID or slug. Requires write access: a private Marble API key or a connection with content:write.",
-      annotations: destructiveAnnotations,
+      annotations: { ...destructiveAnnotations, title: "Update Tag" },
       inputSchema: {
         ...identifierInput,
         body: z.object(updateNamedResourceBody),
@@ -96,7 +96,7 @@ export function registerTagTools(
       title: "Delete Tag",
       description:
         "Delete a tag by ID or slug. Requires write access: a private Marble API key or a connection with content:write.",
-      annotations: destructiveAnnotations,
+      annotations: { ...destructiveAnnotations, title: "Delete Tag" },
       inputSchema: identifierInput,
     },
     async ({ identifier }) =>

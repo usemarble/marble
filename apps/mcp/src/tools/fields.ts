@@ -80,7 +80,7 @@ export function registerFieldTools(
       title: "Get Fields",
       description:
         "Get all custom field definitions. Use this before writing post fields so you can use valid field keys and option values.",
-      annotations: readOnlyAnnotations,
+      annotations: { ...readOnlyAnnotations, title: "Get Fields" },
       inputSchema: {},
     },
     async () => toolResult(await readJsonApi(apiBaseUrl, apiKey, "/v1/fields"))
@@ -91,7 +91,7 @@ export function registerFieldTools(
     {
       title: "Get Field",
       description: "Get a single custom field definition by ID or key.",
-      annotations: readOnlyAnnotations,
+      annotations: { ...readOnlyAnnotations, title: "Get Field" },
       inputSchema: identifierInput,
     },
     async ({ identifier }) =>
@@ -108,7 +108,7 @@ export function registerFieldTools(
     "create_field",
     {
       title: "Create Field",
-      annotations: createAnnotations,
+      annotations: { ...createAnnotations, title: "Create Field" },
       description:
         "Create a custom field definition. Requires write access: a private Marble API key or a connection with content:write. Create fields before using their keys in create_post or update_post.",
       inputSchema: {
@@ -127,7 +127,7 @@ export function registerFieldTools(
       title: "Update Field",
       description:
         "Update a custom field by ID or key. Type and options cannot be changed after values have been saved. Requires write access: a private Marble API key or a connection with content:write.",
-      annotations: destructiveAnnotations,
+      annotations: { ...destructiveAnnotations, title: "Update Field" },
       inputSchema: {
         ...identifierInput,
         body: z.object(updateFieldBody),
@@ -151,7 +151,7 @@ export function registerFieldTools(
       title: "Delete Field",
       description:
         "Delete a custom field by ID or key. This also deletes saved values for that field. Requires write access: a private Marble API key or a connection with content:write.",
-      annotations: destructiveAnnotations,
+      annotations: { ...destructiveAnnotations, title: "Delete Field" },
       inputSchema: identifierInput,
     },
     async ({ identifier }) =>

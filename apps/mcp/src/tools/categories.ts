@@ -22,7 +22,7 @@ export function registerCategoryTools(
     {
       title: "Get Categories",
       description: "Get a paginated list of categories.",
-      annotations: readOnlyAnnotations,
+      annotations: { ...readOnlyAnnotations, title: "Get Categories" },
       inputSchema: paginationInput,
     },
     async ({ limit, page }) =>
@@ -36,7 +36,7 @@ export function registerCategoryTools(
     {
       title: "Get Category",
       description: "Get a single category by ID or slug.",
-      annotations: readOnlyAnnotations,
+      annotations: { ...readOnlyAnnotations, title: "Get Category" },
       inputSchema: identifierInput,
     },
     async ({ identifier }) =>
@@ -53,7 +53,7 @@ export function registerCategoryTools(
     "create_category",
     {
       title: "Create Category",
-      annotations: createAnnotations,
+      annotations: { ...createAnnotations, title: "Create Category" },
       description:
         "Create a new category. Requires write access: a private Marble API key or a connection with content:write.",
       inputSchema: {
@@ -72,7 +72,7 @@ export function registerCategoryTools(
       title: "Update Category",
       description:
         "Update an existing category by ID or slug. Requires write access: a private Marble API key or a connection with content:write.",
-      annotations: destructiveAnnotations,
+      annotations: { ...destructiveAnnotations, title: "Update Category" },
       inputSchema: {
         ...identifierInput,
         body: z.object(updateNamedResourceBody),
@@ -96,7 +96,7 @@ export function registerCategoryTools(
       title: "Delete Category",
       description:
         "Delete a category by ID or slug. Requires write access: a private Marble API key or a connection with content:write. Cannot delete a category that has posts assigned to it.",
-      annotations: destructiveAnnotations,
+      annotations: { ...destructiveAnnotations, title: "Delete Category" },
       inputSchema: identifierInput,
     },
     async ({ identifier }) =>

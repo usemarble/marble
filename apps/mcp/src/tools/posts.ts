@@ -165,7 +165,7 @@ export function registerPostTools(
       title: "Get Posts",
       description:
         "Get a paginated list of published posts with optional filtering. Use status to read drafts or scheduled posts.",
-      annotations: readOnlyAnnotations,
+      annotations: { ...readOnlyAnnotations, title: "Get Posts" },
       inputSchema: {
         ...paginationInput,
         ...postFilters,
@@ -185,7 +185,7 @@ export function registerPostTools(
       title: "Search Posts",
       description:
         "Search Marble posts by title and content. Use status 'all' when the user wants drafts included, or 'scheduled' for posts waiting to go live.",
-      annotations: readOnlyAnnotations,
+      annotations: { ...readOnlyAnnotations, title: "Search Posts" },
       inputSchema: {
         ...paginationInput,
         query: z.string().min(1),
@@ -203,7 +203,7 @@ export function registerPostTools(
       title: "Get Post",
       description:
         "Get a single post by ID or slug, with optional status filtering.",
-      annotations: readOnlyAnnotations,
+      annotations: { ...readOnlyAnnotations, title: "Get Post" },
       inputSchema: {
         ...identifierInput,
         status: postStatusFilter,
@@ -225,7 +225,7 @@ export function registerPostTools(
     "create_post",
     {
       title: "Create Post",
-      annotations: createAnnotations,
+      annotations: { ...createAnnotations, title: "Create Post" },
       description:
         "Create a new post. Requires write access: a private Marble API key or a connection with content:write. Category is required. If authors are omitted, the first workspace author is used. To schedule, send status scheduled and a publishedAt with no offset, which means workspace time. If the user names a zone, send Z or that zone's offset for the date. Then repeat the returned publishedAt to the user and say it is in UTC.",
       inputSchema: {
@@ -244,7 +244,7 @@ export function registerPostTools(
       title: "Update Post",
       description:
         "Update an existing post by ID or slug. All fields are optional - only provided fields are updated. Requires write access: a private Marble API key or a connection with content:write. To schedule, send status scheduled and a publishedAt with no offset, which means workspace time. If the user names a zone, send Z or that zone's offset for the date. Then repeat the returned publishedAt to the user and say it is in UTC.",
-      annotations: destructiveAnnotations,
+      annotations: { ...destructiveAnnotations, title: "Update Post" },
       inputSchema: {
         ...identifierInput,
         body: z.object(updatePostBody),
@@ -268,7 +268,7 @@ export function registerPostTools(
       title: "Delete Post",
       description:
         "Delete a post by ID or slug. Requires write access: a private Marble API key or a connection with content:write.",
-      annotations: destructiveAnnotations,
+      annotations: { ...destructiveAnnotations, title: "Delete Post" },
       inputSchema: identifierInput,
     },
     async ({ identifier }) =>

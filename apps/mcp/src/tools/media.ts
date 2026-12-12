@@ -45,7 +45,7 @@ export function registerMediaTools(
     {
       title: "Get Media",
       description: "Get a paginated list of media assets.",
-      annotations: readOnlyAnnotations,
+      annotations: { ...readOnlyAnnotations, title: "Get Media" },
       inputSchema: {
         ...paginationInput,
         order: z.enum(["asc", "desc"]).optional().describe("Sort order."),
@@ -65,7 +65,7 @@ export function registerMediaTools(
     {
       title: "Get Media Asset",
       description: "Get a single media asset by ID.",
-      annotations: readOnlyAnnotations,
+      annotations: { ...readOnlyAnnotations, title: "Get Media Asset" },
       inputSchema: mediaIdentifierInput,
     },
     async ({ id }) =>
@@ -82,7 +82,10 @@ export function registerMediaTools(
     "upload_media_from_url",
     {
       title: "Upload Media From URL",
-      annotations: remoteFetchAnnotations,
+      annotations: {
+        ...remoteFetchAnnotations,
+        title: "Upload Media From URL",
+      },
       description:
         "Fetch a remote file URL and upload it to Marble. Requires write access: a private Marble API key or a connection with content:write. The Marble API currently accepts files up to 5 MiB.",
       inputSchema: {
@@ -116,7 +119,7 @@ export function registerMediaTools(
       title: "Update Media",
       description:
         "Update media asset metadata. Requires write access: a private Marble API key or a connection with content:write.",
-      annotations: destructiveAnnotations,
+      annotations: { ...destructiveAnnotations, title: "Update Media" },
       inputSchema: {
         ...mediaIdentifierInput,
         body: z.object(updateMediaBody),
@@ -140,7 +143,7 @@ export function registerMediaTools(
       title: "Delete Media",
       description:
         "Delete a media asset and its stored file. Requires write access: a private Marble API key or a connection with content:write.",
-      annotations: destructiveAnnotations,
+      annotations: { ...destructiveAnnotations, title: "Delete Media" },
       inputSchema: mediaIdentifierInput,
     },
     async ({ id }) =>
