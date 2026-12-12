@@ -17,6 +17,7 @@ import {
   destructiveAnnotations,
   paginationInput,
   readOnlyAnnotations,
+  remoteFetchAnnotations,
 } from "./shared";
 
 const mediaType = z.enum(["image", "video", "audio", "document"]);
@@ -81,8 +82,9 @@ export function registerMediaTools(
     "upload_media_from_url",
     {
       title: "Upload Media From URL",
+      annotations: remoteFetchAnnotations,
       description:
-        "Fetch a remote file URL and upload it to Marble. Requires a private Marble API key. The Marble API currently accepts files up to 5 MiB.",
+        "Fetch a remote file URL and upload it to Marble. Requires write access: a private Marble API key or a connection with content:write. The Marble API currently accepts files up to 5 MiB.",
       inputSchema: {
         url: z.url().describe("Remote file URL to fetch and upload."),
         filename: z
@@ -113,7 +115,7 @@ export function registerMediaTools(
     {
       title: "Update Media",
       description:
-        "Update media asset metadata. Requires a private Marble API key.",
+        "Update media asset metadata. Requires write access: a private Marble API key or a connection with content:write.",
       annotations: destructiveAnnotations,
       inputSchema: {
         ...mediaIdentifierInput,
@@ -137,7 +139,7 @@ export function registerMediaTools(
     {
       title: "Delete Media",
       description:
-        "Delete a media asset and its stored file. Requires a private Marble API key.",
+        "Delete a media asset and its stored file. Requires write access: a private Marble API key or a connection with content:write.",
       annotations: destructiveAnnotations,
       inputSchema: mediaIdentifierInput,
     },

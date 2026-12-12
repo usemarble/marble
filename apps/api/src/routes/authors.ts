@@ -27,6 +27,7 @@ import {
   or,
   sql,
 } from "drizzle-orm";
+import { eventActor } from "@/lib/actor";
 import { serviceContext } from "@/lib/context";
 import { requireWorkspaceId } from "@/lib/workspace";
 import {
@@ -505,8 +506,7 @@ authors.openapi(createAuthorRoute, async (c) => {
           workspaceId,
           resourceType: "author",
           resourceId: created.id,
-          actorType: "api_key",
-          actorId: c.get("apiKeyId"),
+          ...eventActor(c),
           payload: toAuthorPayload(created),
         });
         return created;
@@ -689,8 +689,7 @@ authors.openapi(updateAuthorRoute, async (c) => {
           workspaceId,
           resourceType: "author",
           resourceId: updated.id,
-          actorType: "api_key",
-          actorId: c.get("apiKeyId"),
+          ...eventActor(c),
           payload: withChanges(toAuthorPayload(updated), Object.keys(body)),
         });
         return updated;
@@ -781,8 +780,7 @@ authors.openapi(deleteAuthorRoute, async (c) => {
         workspaceId,
         resourceType: "author",
         resourceId: existingAuthor.id,
-        actorType: "api_key",
-        actorId: c.get("apiKeyId"),
+        ...eventActor(c),
         payload: toAuthorPayload(existingAuthor),
       });
     });

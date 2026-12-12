@@ -1,4 +1,7 @@
+import { cimd } from "@better-auth/cimd";
 import { drizzleAdapter } from "@better-auth/drizzle-adapter";
+import { mcp } from "@better-auth/mcp";
+import { verifyOAuthQueryParams } from "@better-auth/oauth-provider";
 import type { DbClient } from "@marble/db";
 import { createRecordId } from "@marble/db/id";
 import {
@@ -6,8 +9,16 @@ import {
   accountRelations,
   invitation,
   invitationRelations,
+  jwks,
   member,
   memberRelations,
+  oauthAccessToken,
+  oauthClient,
+  oauthClientAssertion,
+  oauthClientResource,
+  oauthConsent,
+  oauthRefreshToken,
+  oauthResource,
   session,
   sessionRelations,
   user,
@@ -32,10 +43,10 @@ import {
   getSessionFromCtx,
 } from "better-auth/api";
 import { betterAuth } from "better-auth/minimal";
-import { emailOTP, organization } from "better-auth/plugins";
-import { eq } from "drizzle-orm";
+import { emailOTP, jwt, organization } from "better-auth/plugins";
+import { and, eq } from "drizzle-orm";
 import { customAlphabet } from "nanoid";
-import { clearMembership, clearWorkspacePlan } from "./access";
+import { clearMembership, clearWorkspacePlan, findMembership } from "./access";
 import { trackRegistrationCompleted } from "./analytics";
 import type { AuthEnv } from "./env";
 import {
@@ -46,6 +57,14 @@ import {
   validateWorkspaceSlug,
   validateWorkspaceTimezone,
 } from "./hooks";
+import {
+  fetchClientMetadataResource,
+  GRANTS_CLAIM,
+  indexAuthorizationCode,
+  isRevokedAuthorizationCode,
+  OAUTH_SCOPES,
+  WORKSPACE_CLAIM,
+} from "./oauth";
 import { startWorkspaceCheckout } from "./polar/checkout";
 import { createPolarAuthClient } from "./polar/client";
 import {
@@ -75,6 +94,48 @@ function getBodyString(body: unknown, key: string) {
   }
   const value = (body as Record<string, unknown>)[key];
   return typeof value === "string" ? value : undefined;
+}
+
+/** Endpoints that can answer with a redirect carrying a new code. */
+const CODE_ISSUING_PATHS = new Set([
+  "/oauth2/authorize",
+  "/oauth2/continue",
+  "/oauth2/consent",
+]);
+
+/**
+ * The authorization code in an endpoint's answer: a JSON `{ url }`, a
+ * redirect response, or a thrown redirect, each pointing at the client's
+ * redirect URI with `code` in its query.
+ */
+function issuedAuthorizationCode(returned: unknown): string | null {
+  let target: unknown;
+  if (returned instanceof Response) {
+    target = returned.headers.get("location");
+  } else if (returned && typeof returned === "object") {
+    const value = returned as {
+      url?: unknown;
+      headers?: Headers | Record<string, unknown>;
+    };
+    target =
+      value.url ??
+      (value.headers instanceof Headers
+        ? value.headers.get("location")
+        : value.headers?.location);
+  }
+  if (typeof target !== "string") {
+    return null;
+  }
+  try {
+    return new URL(target).searchParams.get("code");
+  } catch {
+    return null;
+  }
+}
+
+function activeWorkspaceOf(session: Record<string, unknown>) {
+  const value = session.activeOrganizationId;
+  return typeof value === "string" && value ? value : null;
 }
 
 function cloudflareTimezone(request: Request | undefined) {
@@ -126,6 +187,67 @@ export function createAuth({ db, env }: { db: DbClient; env: AuthEnv }) {
   // runs, so their IDs are read first to clear their cached memberships.
   const membersOfDeletedWorkspaces = new Map<string, string[]>();
 
+  /**
+   * The consent page names the workspace it showed. If the session's active
+   * workspace changed since (another tab), refuse rather than grant access to
+   * a workspace the user didn't pick. Required whenever the page drives the
+   * flow; MCP clients never call these endpoints themselves.
+   */
+  async function assertShownWorkspace(ctx: { body?: unknown }) {
+    const shownWorkspaceId = getBodyString(ctx.body, "workspaceId");
+    const session = await getSessionFromCtx(ctx as never);
+    const activeWorkspaceId = session
+      ? activeWorkspaceOf(session.session)
+      : null;
+    if (!(shownWorkspaceId && shownWorkspaceId === activeWorkspaceId)) {
+      throw new APIError("BAD_REQUEST", {
+        error: "invalid_request",
+        error_description:
+          "The selected workspace changed. Reload the page and try again.",
+      });
+    }
+  }
+
+  async function narrowExistingGrant(ctx: {
+    body?: unknown;
+    context: { secret: string };
+  }) {
+    const chosen = getBodyString(ctx.body, "scope");
+    const oauthQuery = getBodyString(ctx.body, "oauth_query");
+    if (chosen === undefined || !oauthQuery) {
+      return;
+    }
+    if (!(await verifyOAuthQueryParams(oauthQuery, ctx.context.secret))) {
+      throw new APIError("BAD_REQUEST", { error: "invalid_signature" });
+    }
+    const clientId = new URLSearchParams(oauthQuery).get("client_id");
+    const session = await getSessionFromCtx(ctx as never);
+    const workspaceId = session ? activeWorkspaceOf(session.session) : null;
+    if (!(clientId && session && workspaceId)) {
+      return;
+    }
+
+    const existing = await db.query.oauthConsent.findFirst({
+      where: and(
+        eq(oauthConsent.clientId, clientId),
+        eq(oauthConsent.userId, session.user.id),
+        eq(oauthConsent.referenceId, workspaceId)
+      ),
+      columns: { id: true, scopes: true },
+    });
+    if (!existing) {
+      return;
+    }
+    const chosenScopes = new Set(chosen.split(" ").filter(Boolean));
+    const narrowed = existing.scopes.filter((scope) => chosenScopes.has(scope));
+    if (narrowed.length !== existing.scopes.length) {
+      await db
+        .update(oauthConsent)
+        .set({ scopes: narrowed, updatedAt: new Date() })
+        .where(eq(oauthConsent.id, existing.id));
+    }
+  }
+
   const auth = betterAuth({
     secret: env.BETTER_AUTH_SECRET,
     baseURL: env.BETTER_AUTH_URL,
@@ -148,10 +270,66 @@ export function createAuth({ db, env }: { db: DbClient; env: AuthEnv }) {
         workspaceRelations,
         memberRelations,
         invitationRelations,
+        // OAuth server for MCP clients (jwt, mcp and cimd plugins below).
+        jwks,
+        oauthClient,
+        oauthResource,
+        oauthClientResource,
+        oauthRefreshToken,
+        oauthAccessToken,
+        oauthConsent,
+        oauthClientAssertion,
       },
     }),
     hooks: {
       before: createAuthMiddleware(async (ctx) => {
+        if (ctx.path === "/oauth2/authorize") {
+          // Marble serves one protected resource. A client that leaves out
+          // RFC 8707 `resource` would otherwise get an opaque token the MCP
+          // server can't verify, so the MCP resource is the default audience.
+          if (!ctx.query?.resource) {
+            return {
+              context: {
+                query: { ...ctx.query, resource: env.MCP_RESOURCE_URL },
+              },
+            };
+          }
+          return;
+        }
+
+        if (ctx.path === "/oauth2/continue") {
+          // The workspace shown on the page must still be the active one, or
+          // a switch in another tab could bind the grant elsewhere.
+          await assertShownWorkspace(ctx);
+          // The consent page sends the permissions the user left checked. If
+          // the app already holds a broader grant for this workspace, narrow
+          // it first: Better Auth would otherwise skip consent and reissue
+          // the broader scopes.
+          await narrowExistingGrant(ctx);
+          return;
+        }
+
+        if (
+          ctx.path === "/oauth2/token" &&
+          getBodyString(ctx.body, "grant_type") === "authorization_code"
+        ) {
+          const code = getBodyString(ctx.body, "code");
+          if (code && (await isRevokedAuthorizationCode(redis, code))) {
+            throw new APIError("BAD_REQUEST", {
+              error: "invalid_grant",
+              error_description: "This authorization was revoked.",
+            });
+          }
+          return;
+        }
+
+        if (ctx.path === "/oauth2/consent") {
+          if (ctx.body?.accept === true) {
+            await assertShownWorkspace(ctx);
+          }
+          return;
+        }
+
         if (ctx.path !== "/checkout") {
           return;
         }
@@ -178,6 +356,20 @@ export function createAuth({ db, env }: { db: DbClient; env: AuthEnv }) {
         );
       }),
       after: createAuthMiddleware(async (ctx) => {
+        if (CODE_ISSUING_PATHS.has(ctx.path)) {
+          // Index any authorization code just issued under its grant, so a
+          // revocation can refuse it before it's exchanged.
+          const code = issuedAuthorizationCode(ctx.context.returned);
+          if (code) {
+            await indexAuthorizationCode(
+              redis,
+              (key) => ctx.context.internalAdapter.findVerificationValue(key),
+              code
+            );
+          }
+          return;
+        }
+
         // leaveOrganization deletes the member without running the
         // organization hooks, so the cached membership is cleared here.
         if (ctx.path !== "/organization/leave") {
@@ -409,6 +601,93 @@ export function createAuth({ db, env }: { db: DbClient; env: AuthEnv }) {
             await guardWorkspaceInviteSeat(db, organization.id);
           },
         },
+      }),
+      // OAuth 2.1 authorization server for MCP clients (MAB-202). Access
+      // tokens are JWTs bound to the MCP resource and to one workspace; the
+      // API Worker verifies them on /v1 content routes.
+      jwt({ disableSettingJwtHeader: true }),
+      mcp({
+        resource: env.MCP_RESOURCE_URL,
+        scopes: [...OAUTH_SCOPES],
+        // One dashboard page handles sign-in hand-off, workspace choice and
+        // consent; it routes on the signed query it receives.
+        loginPage: `${env.APP_URL}/oauth/consent`,
+        consentPage: `${env.APP_URL}/oauth/consent`,
+        postLogin: {
+          page: `${env.APP_URL}/oauth/consent`,
+          // Every authorization asks which workspace to connect. Continuing
+          // from the page is accepted only for a verified user whose active
+          // workspace is one they belong to.
+          shouldRedirect: async ({ session, user, isContinuation }) => {
+            if (!(isContinuation && user.emailVerified)) {
+              return true;
+            }
+            const workspaceId = activeWorkspaceOf(session);
+            if (!workspaceId) {
+              return true;
+            }
+            return !(await findMembership({ db, redis }, workspaceId, user.id));
+          },
+          // The grant is bound to the selected workspace. Better Auth stores
+          // it on the consent and tokens, so switching the dashboard's
+          // workspace later never moves an existing grant.
+          consentReferenceId: async ({ session, user }) => {
+            // The dashboard serves nothing to unverified users; neither does
+            // this. Checked here because this runs before any code is issued.
+            if (!user.emailVerified) {
+              throw new APIError("FORBIDDEN", {
+                error: "access_denied",
+                error_description: "Verify your email address first.",
+              });
+            }
+            const workspaceId = activeWorkspaceOf(session);
+            if (
+              !(
+                workspaceId &&
+                (await findMembership({ db, redis }, workspaceId, user.id))
+              )
+            ) {
+              throw new APIError("FORBIDDEN", {
+                error: "access_denied",
+                error_description: "Choose a workspace you belong to.",
+              });
+            }
+            return workspaceId;
+          },
+        },
+        // The workspace, and the grants the user holds in it, which lets a
+        // revoked-then-recreated grant reject the old grant's tokens.
+        customAccessTokenClaims: async ({ user: grantee, referenceId }) => {
+          if (!(referenceId && grantee)) {
+            return {};
+          }
+          const grants = await db
+            .select({ id: oauthConsent.id })
+            .from(oauthConsent)
+            .where(
+              and(
+                eq(oauthConsent.userId, grantee.id),
+                eq(oauthConsent.referenceId, referenceId)
+              )
+            );
+          return {
+            [WORKSPACE_CLAIM]: referenceId,
+            [GRANTS_CLAIM]: grants.map((grant) => grant.id),
+          };
+        },
+        // Claude, Codex and Cursor discover their client through CIMD. Some
+        // clients and MCP Inspector still register dynamically, so public
+        // dynamic registration can be switched on per environment.
+        allowDynamicClientRegistration: env.OAUTH_DYNAMIC_REGISTRATION === "on",
+        allowUnauthenticatedClientRegistration:
+          env.OAUTH_DYNAMIC_REGISTRATION === "on",
+        clientRegistrationDefaultApplicationType: "infer",
+        // Client credentials have no user and so no workspace to bind to.
+        grantTypes: ["authorization_code", "refresh_token"],
+      }),
+      cimd({
+        fetchClientMetadataResource,
+        metadataProfile: "mcp-2026-07-28",
       }),
       emailOTP({
         async sendVerificationOTP({ email, otp, type }) {

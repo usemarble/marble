@@ -6,6 +6,10 @@ export interface AuthEnv {
   BETTER_AUTH_SECRET: string;
   BETTER_AUTH_URL: string;
   APP_URL: string;
+  /** The MCP server's canonical URL; the audience of OAuth access tokens. */
+  MCP_RESOURCE_URL: string;
+  /** "on" allows public dynamic client registration for MCP clients. */
+  OAUTH_DYNAMIC_REGISTRATION?: string;
   AUTH_COOKIE_DOMAIN: string;
   AUTH_COOKIE_PREFIX: string;
   GOOGLE_CLIENT_ID: string;

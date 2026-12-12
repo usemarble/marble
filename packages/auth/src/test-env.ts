@@ -7,6 +7,7 @@ export function testEnv(overrides: Partial<AuthEnv> = {}): AuthEnv {
     BETTER_AUTH_SECRET: "local-auth-test-secret-at-least-32-characters",
     BETTER_AUTH_URL: "http://localhost:8787",
     APP_URL: "http://localhost:3000",
+    MCP_RESOURCE_URL: "http://localhost:8788/mcp",
     AUTH_COOKIE_DOMAIN: "",
     AUTH_COOKIE_PREFIX: "marble-dev",
     GOOGLE_CLIENT_ID: "google-test-id",

@@ -3,6 +3,7 @@ import { z } from "zod";
 import { deleteJsonApi, readJsonApi, writeJsonApi } from "@/lib/api";
 import { toolResult } from "@/lib/mcp";
 import {
+  createAnnotations,
   destructiveAnnotations,
   identifierInput,
   paginationInput,
@@ -110,8 +111,9 @@ export function registerAuthorTools(
     "create_author",
     {
       title: "Create Author",
+      annotations: createAnnotations,
       description:
-        "Create a new author. Requires a private Marble API key. Plan limits apply.",
+        "Create a new author. Requires write access: a private Marble API key or a connection with content:write. Plan limits apply.",
       inputSchema: {
         body: z.object(authorBody),
       },
@@ -127,7 +129,7 @@ export function registerAuthorTools(
     {
       title: "Update Author",
       description:
-        "Update an existing author by ID or slug. Requires a private Marble API key.",
+        "Update an existing author by ID or slug. Requires write access: a private Marble API key or a connection with content:write.",
       annotations: destructiveAnnotations,
       inputSchema: {
         ...identifierInput,
@@ -151,7 +153,7 @@ export function registerAuthorTools(
     {
       title: "Delete Author",
       description:
-        "Delete an author by ID or slug. Requires a private Marble API key.",
+        "Delete an author by ID or slug. Requires write access: a private Marble API key or a connection with content:write.",
       annotations: destructiveAnnotations,
       inputSchema: identifierInput,
     },

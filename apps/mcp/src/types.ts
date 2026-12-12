@@ -5,8 +5,8 @@
  *
  * Aliased to `Cloudflare.Env` so the handler argument, Hono's `c.env` and
  * `import { env } from "cloudflare:workers"` all resolve to one type, matching
- * api and jobs. There is nothing to augment here: mcp has no bindings, so the
- * generated shape is already complete.
+ * api and jobs. Its bindings (API URL, OAuth issuer and resource URL) are all
+ * declared in cloudflare.config.ts, so there is nothing to augment here.
  */
 export type Env = Cloudflare.Env;
 

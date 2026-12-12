@@ -1,85 +1,63 @@
 ---
 title: "Marble MCP Server"
 sidebarTitle: "MCP Server"
-description: "Connect Claude, Cursor, and other Model Context Protocol clients to your Marble workspace to read, create, and manage content with AI agents."
+description: "Connect Claude Code, Codex, Cursor, or VS Code to Marble. Sign in to work with content in one workspace, or use an API key for automation."
 ---
 
-Use Marble's Model Context Protocol server to let AI agents read and manage
-content in your workspace through the Marble API.
-
-<Note>
-  You need a Marble API key. Write tools such as create, update, and delete
-  require a private API key.
-</Note>
+Connect your AI assistant to Marble to search posts, draft articles, and manage
+content. If your client supports OAuth, you can sign in with your Marble account
+without creating an API key.
 
 ## Installation
 
-The quickest way to add Marble to supported MCP clients is with the open-source
-[`add-mcp` CLI](https://github.com/neon-solutions/add-mcp). It detects supported
-agents and writes each client's native MCP configuration.
+Use this Streamable HTTP URL in your MCP client.
 
-<Note>
-  `add-mcp` is maintained separately from Marble and writes configuration files
-  on your machine. By default it writes project-level configuration; `-g`
-  writes user-level configuration. Review the agents and scope it selects
-  before confirming.
-</Note>
-
-```bash
-npx add-mcp https://mcp.marblecms.com/mcp \
-  --header 'Authorization: ${MCP_MARBLE_API_KEY}' \
-  -g
+```text
+https://mcp.marblecms.com/mcp
 ```
 
-Leave the placeholder in single quotes so your shell does not expand it before
-`add-mcp` runs. Because the command is interactive, the CLI prompts for the
-key and the selected agents. Use `-a <agent>` to target specific clients, or
-omit `-g` to install at project scope.
+The examples call the server `marble`. This is a local name you can change.
+Leave authentication headers empty for browser sign-in. For scripts, CI, or
+clients that can't sign in, see [API keys](#api-keys).
 
 <Tabs>
+  <Tab title="Claude Code">
+    ```bash
+    claude mcp add --transport http marble https://mcp.marblecms.com/mcp
+    claude mcp login marble
+    ```
+
+    You can also run `/mcp` in Claude Code, select **marble**, and authenticate.
+  </Tab>
+
+  <Tab title="Codex">
+    ```bash
+    codex mcp add marble --url https://mcp.marblecms.com/mcp
+    ```
+
+    If sign-in doesn't start automatically, run `codex mcp login marble`.
+
+    In the Codex app, add a Streamable HTTP server named `marble` with the
+    URL above. Leave the bearer token and header fields empty.
+  </Tab>
+
   <Tab title="Cursor">
     <Card
       title="Install in Cursor"
       icon="/images/cursor.svg"
-      href="cursor://anysphere.cursor-deeplink/mcp/install?name=marble&config=eyJ0eXBlIjoic3RyZWFtYWJsZUh0dHAiLCJ1cmwiOiJodHRwczovL21jcC5tYXJibGVjbXMuY29tL21jcCIsImhlYWRlcnMiOnsiQXV0aG9yaXphdGlvbiI6IkJlYXJlciAke01DUF9NQVJCTEVfQVBJX0tFWX0ifX0="
+      href="cursor://anysphere.cursor-deeplink/mcp/install?name=marble&config=eyJ1cmwiOiJodHRwczovL21jcC5tYXJibGVjbXMuY29tL21jcCJ9"
       arrow={false}
     >
-      Open Cursor with the Marble MCP server pre-filled.
+      Open Cursor with the Marble server URL filled in.
     </Card>
 
-    <Steps>
-      <Step title="Open the installer">
-        Click **Install in Cursor** and allow your browser to open Cursor.
-      </Step>
-
-      <Step title="Add your API key">
-        Cursor installs the server with this header:
-
-        ```txt
-        Authorization: ${MCP_MARBLE_API_KEY}
-        ```
-
-        Set `MCP_MARBLE_API_KEY` in your environment before starting Cursor.
-      </Step>
-
-      <Step title="Verify the connection">
-        Open Cursor's MCP settings and confirm that the `marble` server is
-        enabled. The server URL should end with `/mcp`.
-      </Step>
-    </Steps>
-
-    You can also add the server manually in Cursor:
+    Enable **marble** in MCP settings and connect. To configure it manually,
+    add this entry to `.cursor/mcp.json`.
 
     ```json
     {
       "mcpServers": {
-        "marble": {
-          "type": "streamableHttp",
-          "url": "https://mcp.marblecms.com/mcp",
-          "headers": {
-            "Authorization": "${MCP_MARBLE_API_KEY}"
-          }
-        }
+        "marble": { "url": "https://mcp.marblecms.com/mcp" }
       }
     }
     ```
@@ -89,95 +67,93 @@ omit `-g` to install at project scope.
     <Card
       title="Install in VS Code"
       icon="/images/vscode.svg"
-      href="vscode:mcp/install?%7B%22name%22%3A%22marble%22%2C%22type%22%3A%22http%22%2C%22url%22%3A%22https%3A%2F%2Fmcp.marblecms.com%2Fmcp%22%2C%22headers%22%3A%7B%22Authorization%22%3A%22%24%7BMCP_MARBLE_API_KEY%7D%22%7D%7D"
+      href="vscode:mcp/install?%7B%22name%22%3A%22marble%22%2C%22type%22%3A%22http%22%2C%22url%22%3A%22https%3A%2F%2Fmcp.marblecms.com%2Fmcp%22%7D"
       arrow={false}
     >
-      Open VS Code with the Marble MCP server pre-filled.
+      Open VS Code with the Marble server URL filled in.
     </Card>
 
-    <Steps>
-      <Step title="Open the installer">
-        Click **Install in VS Code** and allow your browser to open VS Code.
-      </Step>
-
-      <Step title="Add your API key">
-        Set `MCP_MARBLE_API_KEY` in your environment before starting VS Code.
-      </Step>
-
-      <Step title="Start the server">
-        Use the MCP controls in VS Code to start or restart the `marble` server.
-      </Step>
-    </Steps>
-
-    You can also create `.vscode/mcp.json` manually:
+    Start **marble** from the MCP server list. To configure it manually,
+    add this entry to `.vscode/mcp.json`.
 
     ```json
     {
       "servers": {
-        "marble": {
-          "type": "http",
-          "url": "https://mcp.marblecms.com/mcp",
-          "headers": {
-            "Authorization": "${MCP_MARBLE_API_KEY}"
-          }
-        }
+        "marble": { "type": "http", "url": "https://mcp.marblecms.com/mcp" }
       }
     }
     ```
   </Tab>
+</Tabs>
 
-  <Tab title="Claude Code">
-    Add the remote MCP server with:
+## Authentication
 
+1. Sign in to Marble in the browser and verify your email if prompted.
+2. Choose the workspace you want the assistant to access. Switching workspaces
+   in the dashboard later won't change this connection.
+3. Review the permissions and select **Authorize**. Return to your MCP client.
+
+Try asking **“Use marble to list my five most recent published posts.”**
+This checks the connection without changing any content.
+
+### Permissions
+
+| Permission | What the client can do |
+| --- | --- |
+| Read content | Read published posts, drafts, scheduled posts, authors, categories, tags, media, and custom fields. |
+| Write content | Read, create, edit, publish, and delete content, and upload media. |
+| Stay connected | Refresh access without prompting you to sign in again. |
+
+If the client requests both read and write access, clear the write checkbox
+to connect in read-only mode. To revoke access, open **Settings → Connections**
+in the workspace. Owners and admins can also revoke other members' connections.
+
+## API keys
+
+For unattended use or if your client can't complete OAuth, create a key in
+**Settings → API Keys**. Grant only the permissions your tools need. A public
+key with `posts_read` works for listing published posts. Writes require a
+private key with the relevant write permissions.
+
+Send the key in the `Authorization` header, either as a raw key or with the
+`Bearer` prefix. Marble also accepts `Mcp-Marble-Api-Key` and
+`X-Marble-Api-Key`. Use one authentication method per server.
+
+<Warning>
+  Keep private keys out of source control. Set `MCP_MARBLE_API_KEY` in the
+  environment that launches your client.
+</Warning>
+
+<AccordionGroup>
+  <Accordion title="Claude Code">
     ```bash
     claude mcp add --transport http marble https://mcp.marblecms.com/mcp \
       --header 'Authorization: ${MCP_MARBLE_API_KEY}'
     ```
-
-    Set your API key in your shell before starting Claude Code:
-
-    ```bash
-    export MCP_MARBLE_API_KEY="<your-api-key>"
-    ```
-  </Tab>
-
-  <Tab title="Codex">
-    Add Marble to your Codex MCP configuration:
+  </Accordion>
+  <Accordion title="Codex">
+    In the app, add `Mcp-Marble-Api-Key` under **Headers** with your key as the
+    value. For file-based setup, use this entry in `~/.codex/config.toml`.
 
     ```toml
     [mcp_servers.marble]
-    command = "npx"
-    args = [
-      "mcp-remote",
-      "https://mcp.marblecms.com/mcp",
-      "--header",
-      "Authorization: ${MCP_MARBLE_API_KEY}"
-    ]
-
-    [mcp_servers.marble.env]
-    MCP_MARBLE_API_KEY = "<your-api-key>"
+    url = "https://mcp.marblecms.com/mcp"
+    env_http_headers = { "Mcp-Marble-Api-Key" = "MCP_MARBLE_API_KEY" }
     ```
-  </Tab>
-
-  <Tab title="Manual">
-    Some MCP clients support remote Streamable HTTP servers directly:
+  </Accordion>
+  <Accordion title="Cursor and VS Code">
+    Add this `headers` property alongside `url` in the server configuration.
 
     ```json
     {
-      "mcpServers": {
-        "marble": {
-          "type": "streamableHttp",
-          "url": "https://mcp.marblecms.com/mcp",
-          "headers": {
-            "Authorization": "${MCP_MARBLE_API_KEY}"
-          }
-        }
+      "headers": {
+        "Authorization": "${env:MCP_MARBLE_API_KEY}"
       }
     }
     ```
-
-    Clients that only support local stdio servers can connect through
-    `mcp-remote`:
+  </Accordion>
+  <Accordion title="Clients that only support stdio">
+    Use `mcp-remote` to connect to the hosted server.
 
     ```json
     {
@@ -189,20 +165,17 @@ omit `-g` to install at project scope.
             "https://mcp.marblecms.com/mcp",
             "--header",
             "Authorization: ${MCP_MARBLE_API_KEY}"
-          ],
-          "env": {
-            "MCP_MARBLE_API_KEY": "<your-api-key>"
-          }
+          ]
         }
       }
     }
     ```
-  </Tab>
-</Tabs>
+  </Accordion>
+</AccordionGroup>
 
 ## Available Tools
 
-Tool badges describe how clients may present or approve tool calls:
+Creating, updating, deleting, scheduling, and uploading content require write access. Tool badges describe how clients may present or approve tool calls.
 
 - `READ-ONLY`: reads data without changing your workspace
 - `DESTRUCTIVE`: may update or delete existing content
@@ -214,9 +187,9 @@ Tool badges describe how clients may present or approve tool calls:
     | `get_posts` | Get a paginated list of published posts with optional filtering. | `READ-ONLY` |
     | `search_posts` | Search posts by title and content. Use this when an agent needs to find content before editing or linking to it. | `READ-ONLY` |
     | `get_post` | Get a single post by ID or slug, with optional status and content format filtering. | `READ-ONLY` |
-    | `create_post` | Create a new post. Category is required. If authors are not provided, the first workspace author is used. Set `status` to `scheduled` with a future `publishedAt` to publish later. Requires a private API key. |  |
-    | `update_post` | Update an existing post by ID or slug. All fields are optional, and only provided fields are updated. Use it to schedule, reschedule, or unschedule a post. Requires a private API key. | `DESTRUCTIVE` |
-    | `delete_post` | Delete a post by ID or slug. Requires a private API key. | `DESTRUCTIVE` |
+    | `create_post` | Create a new post. Category is required. If authors are not provided, the first workspace author is used. Set `status` to `scheduled` with a future `publishedAt` to publish later. |  |
+    | `update_post` | Update an existing post by ID or slug. All fields are optional, and only provided fields are updated. Use it to schedule, reschedule, or unschedule a post. | `DESTRUCTIVE` |
+    | `delete_post` | Delete a post by ID or slug. | `DESTRUCTIVE` |
   </Accordion>
 
   <Accordion title="Categories">
@@ -224,9 +197,9 @@ Tool badges describe how clients may present or approve tool calls:
     | --- | --- | --- |
     | `get_categories` | Get a paginated list of categories. | `READ-ONLY` |
     | `get_category` | Get a single category by ID or slug. | `READ-ONLY` |
-    | `create_category` | Create a new category. Requires a private API key. |  |
-    | `update_category` | Update an existing category by ID or slug. Requires a private API key. | `DESTRUCTIVE` |
-    | `delete_category` | Delete a category by ID or slug. Cannot delete a category that has posts assigned to it. Requires a private API key. | `DESTRUCTIVE` |
+    | `create_category` | Create a new category. |  |
+    | `update_category` | Update an existing category by ID or slug. | `DESTRUCTIVE` |
+    | `delete_category` | Delete a category by ID or slug. Cannot delete a category that has posts assigned to it. | `DESTRUCTIVE` |
   </Accordion>
 
   <Accordion title="Tags">
@@ -234,9 +207,9 @@ Tool badges describe how clients may present or approve tool calls:
     | --- | --- | --- |
     | `get_tags` | Get a paginated list of tags. | `READ-ONLY` |
     | `get_tag` | Get a single tag by ID or slug. | `READ-ONLY` |
-    | `create_tag` | Create a new tag. Requires a private API key. |  |
-    | `update_tag` | Update an existing tag by ID or slug. Requires a private API key. | `DESTRUCTIVE` |
-    | `delete_tag` | Delete a tag by ID or slug. Requires a private API key. | `DESTRUCTIVE` |
+    | `create_tag` | Create a new tag. |  |
+    | `update_tag` | Update an existing tag by ID or slug. | `DESTRUCTIVE` |
+    | `delete_tag` | Delete a tag by ID or slug. | `DESTRUCTIVE` |
   </Accordion>
 
   <Accordion title="Authors">
@@ -244,9 +217,9 @@ Tool badges describe how clients may present or approve tool calls:
     | --- | --- | --- |
     | `get_authors` | Get a paginated list of authors who have published posts. | `READ-ONLY` |
     | `get_author` | Get a single author by ID or slug. | `READ-ONLY` |
-    | `create_author` | Create a new author. Hobby plan workspaces are limited to 1 author. Requires a private API key. |  |
-    | `update_author` | Update an existing author by ID or slug. Requires a private API key. | `DESTRUCTIVE` |
-    | `delete_author` | Delete an author by ID or slug. Requires a private API key. | `DESTRUCTIVE` |
+    | `create_author` | Create a new author. Hobby plan workspaces are limited to 1 author. |  |
+    | `update_author` | Update an existing author by ID or slug. | `DESTRUCTIVE` |
+    | `delete_author` | Delete an author by ID or slug. | `DESTRUCTIVE` |
   </Accordion>
 
   <Accordion title="Media">
@@ -254,9 +227,9 @@ Tool badges describe how clients may present or approve tool calls:
     | --- | --- | --- |
     | `get_media` | Get a paginated list of media assets with optional type, search, and sort filters. | `READ-ONLY` |
     | `get_media_asset` | Get a single media asset by ID, including its CDN URL and metadata. | `READ-ONLY` |
-    | `upload_media_from_url` | Upload media from a public URL into your Marble workspace. Requires a private API key. |  |
-    | `update_media` | Update media metadata such as name and alt text. Requires a private API key. | `DESTRUCTIVE` |
-    | `delete_media` | Delete a media asset and its stored file. Requires a private API key. | `DESTRUCTIVE` |
+    | `upload_media_from_url` | Upload media from a public URL into your Marble workspace. |  |
+    | `update_media` | Update media metadata such as name and alt text. | `DESTRUCTIVE` |
+    | `delete_media` | Delete a media asset and its stored file. | `DESTRUCTIVE` |
   </Accordion>
 
   <Accordion title="Fields">
@@ -264,9 +237,9 @@ Tool badges describe how clients may present or approve tool calls:
     | --- | --- | --- |
     | `get_fields` | Get all custom field definitions, including select and multiselect options. | `READ-ONLY` |
     | `get_field` | Get a single custom field by ID or key. | `READ-ONLY` |
-    | `create_field` | Create a custom field definition. Requires a private API key. |  |
-    | `update_field` | Update a custom field by ID or key. Type and options cannot be changed after values have been saved. Requires a private API key. | `DESTRUCTIVE` |
-    | `delete_field` | Delete a custom field and its saved values. Requires a private API key. | `DESTRUCTIVE` |
+    | `create_field` | Create a custom field definition. |  |
+    | `update_field` | Update a custom field by ID or key. Type and options cannot be changed after values have been saved. | `DESTRUCTIVE` |
+    | `delete_field` | Delete a custom field and its saved values. | `DESTRUCTIVE` |
   </Accordion>
 </AccordionGroup>
 
@@ -279,37 +252,17 @@ Scheduling uses `create_post` and `update_post`, so there's no separate tool. As
 - "Publish the scheduled launch post now."
 - "Unschedule the launch post."
 
-Times use your workspace timezone unless you name a zone, such as "9am New York time". Your agent reads scheduled posts through a private API key.
+Times use your workspace timezone unless you name a zone, such as "9am New York time". Reading scheduled posts requires OAuth read access or a private API key with access to scheduled posts.
 
 The agent repeats the go-live time back to you in UTC. Check that it matches what you asked for. The agent can't see your workspace timezone, and older workspaces may still be on the default `Europe/London`. If the time looks wrong, change the timezone in **Settings** and reschedule the post.
 
-## Authentication
-
-The MCP server accepts your Marble API key through the standard API header:
-
-```txt
-Authorization: <your-api-key>
-```
-
-The `Bearer` prefix is also accepted, but is not required by Marble.
-
-For clients that need a custom header, these compatibility aliases are also
-accepted:
-
-```txt
-Mcp-Marble-Api-Key: <your-api-key>
-X-Marble-Api-Key: <your-api-key>
-```
-
-<Warning>
-  Keep private API keys out of client-side code and public repositories.
-</Warning>
-
 ## Troubleshooting
 
-If your client cannot connect, verify that:
-
-- The URL ends with `/mcp`
-- The API key header is present
-- Your key has the permissions needed for the tool you are calling
-- Write operations use a private Marble API key
+- **No sign-in prompt?** Check that the URL ends in `/mcp` and remove any
+  saved API key headers before reconnecting.
+- **Sign-in fails with `invalid_client`?** If your client can't register with
+  Marble, use the [API key setup](#api-keys) above.
+- **Connected but no tools appear?** Start a new client session and check
+  that the `marble` server is enabled.
+- **Can't edit content?** Check the permissions in **Settings → Connections**.
+  Reconnect with write access, or check your private key's scopes.

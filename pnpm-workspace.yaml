@@ -26,6 +26,9 @@ overrides:
   'react-dom@>=19.0.0 <20.0.0': 19.3.1
   # Vitest can otherwise retain an older optional DOM peer in server-only packages.
   'happy-dom': 21.0.4
+  # @better-auth/mcp asks for ^1.7.x; keep its provider and core on better-auth's version so every plugin shares one @better-auth/core.
+  '@better-auth/oauth-provider': 1.7.25
+  '@better-auth/core': 1.7.25
   'sharp@>=0.35.0 <0.36.0': 0.35.5
   # Upstream tools still pin vulnerable copies within these supported major versions.
   'agents>@modelcontextprotocol/sdk': 1.32.2

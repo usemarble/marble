@@ -68,7 +68,35 @@ const dashboardCors = cors({
   maxAge: 7200,
 });
 
-app.use("/api/auth/*", dashboardCors);
+// OAuth endpoints MCP clients call directly. They take no cookies, so any
+// origin may call them (browser-based clients such as MCP Inspector).
+const OAUTH_CLIENT_PATHS = new Set([
+  "/api/auth/oauth2/token",
+  "/api/auth/oauth2/register",
+  "/api/auth/oauth2/revoke",
+  "/api/auth/jwks",
+]);
+const oauthClientCors = cors({
+  origin: "*",
+  allowHeaders: ["Content-Type", "Authorization"],
+  allowMethods: ["GET", "POST", "OPTIONS"],
+  maxAge: 7200,
+});
+
+app.use("/api/auth/*", (c, next) =>
+  OAUTH_CLIENT_PATHS.has(c.req.path)
+    ? oauthClientCors(c, next)
+    : dashboardCors(c, next)
+);
+
+// RFC 8414 discovery for the OAuth issuer (`<api>/api/auth`) lives at the
+// origin's root with the issuer path appended. Better Auth answers it.
+app.use("/.well-known/oauth-authorization-server/*", oauthClientCors);
+app.get("/.well-known/oauth-authorization-server/*", dbMiddleware, (c) => {
+  const auth = createAuth({ db: c.get("db"), env: c.env });
+  return auth.handler(c.req.raw);
+});
+
 // This cookie-only route must answer before Better Auth's wildcard handler.
 app.post("/api/auth/analytics/registration", registrationAnalytics);
 app.use("/api/auth/*", dbMiddleware);

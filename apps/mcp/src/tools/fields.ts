@@ -3,6 +3,7 @@ import { z } from "zod";
 import { deleteJsonApi, readJsonApi, writeJsonApi } from "@/lib/api";
 import { toolResult } from "@/lib/mcp";
 import {
+  createAnnotations,
   destructiveAnnotations,
   identifierInput,
   readOnlyAnnotations,
@@ -107,8 +108,9 @@ export function registerFieldTools(
     "create_field",
     {
       title: "Create Field",
+      annotations: createAnnotations,
       description:
-        "Create a custom field definition. Requires a private Marble API key. Create fields before using their keys in create_post or update_post.",
+        "Create a custom field definition. Requires write access: a private Marble API key or a connection with content:write. Create fields before using their keys in create_post or update_post.",
       inputSchema: {
         body: z.object(fieldBody),
       },
@@ -124,7 +126,7 @@ export function registerFieldTools(
     {
       title: "Update Field",
       description:
-        "Update a custom field by ID or key. Type and options cannot be changed after values have been saved. Requires a private Marble API key.",
+        "Update a custom field by ID or key. Type and options cannot be changed after values have been saved. Requires write access: a private Marble API key or a connection with content:write.",
       annotations: destructiveAnnotations,
       inputSchema: {
         ...identifierInput,
@@ -148,7 +150,7 @@ export function registerFieldTools(
     {
       title: "Delete Field",
       description:
-        "Delete a custom field by ID or key. This also deletes saved values for that field. Requires a private Marble API key.",
+        "Delete a custom field by ID or key. This also deletes saved values for that field. Requires write access: a private Marble API key or a connection with content:write.",
       annotations: destructiveAnnotations,
       inputSchema: identifierInput,
     },

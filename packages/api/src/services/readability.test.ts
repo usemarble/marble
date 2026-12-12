@@ -277,30 +277,38 @@ describe("ai.suggestions", () => {
 
   it("limits suggestions to 20 per minute independently of chat", async () => {
     const { workspace, user, context, client } = await fixture();
+    // The limiter is a sliding window, which weights the previous window's
+    // count down. Calls that straddle a window edge can let a 21st through,
+    // so keep every call inside one window.
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(Math.ceil(Date.now() / 60_000) * 60_000 + 60_000 + 1000);
+    try {
+      for (let i = 0; i < 20; i++) {
+        await client.suggestions({
+          workspaceId: workspace.id,
+          content: `<p>Draft ${i} ${createRecordId()}</p>`,
+          metrics,
+        });
+      }
+      const model = answering([{ text: "Over the limit." }]);
+      fake.model = model;
 
-    for (let i = 0; i < 20; i++) {
-      await client.suggestions({
-        workspaceId: workspace.id,
-        content: `<p>Draft ${i} ${createRecordId()}</p>`,
-        metrics,
+      await expect(
+        client.suggestions({
+          workspaceId: workspace.id,
+          content: `<p>One too many ${user.id}</p>`,
+          metrics,
+        })
+      ).rejects.toMatchObject({ code: "TOO_MANY_REQUESTS", status: 429 });
+      expect(model.doGenerateCalls).toHaveLength(0);
+      await expect(
+        authorizeChat(context, user.id, workspace.id)
+      ).resolves.toEqual({
+        workspaceName: workspace.name,
       });
+    } finally {
+      vi.useRealTimers();
     }
-    const model = answering([{ text: "Over the limit." }]);
-    fake.model = model;
-
-    await expect(
-      client.suggestions({
-        workspaceId: workspace.id,
-        content: `<p>One too many ${user.id}</p>`,
-        metrics,
-      })
-    ).rejects.toMatchObject({ code: "TOO_MANY_REQUESTS", status: 429 });
-    expect(model.doGenerateCalls).toHaveLength(0);
-    await expect(
-      authorizeChat(context, user.id, workspace.id)
-    ).resolves.toEqual({
-      workspaceName: workspace.name,
-    });
   });
 
   it("returns no suggestions and unavailable when the model fails, without caching", async () => {

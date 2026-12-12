@@ -3,6 +3,9 @@ import { authHeaderValue } from "./auth";
 
 type ApiBody = Record<string, unknown> | null;
 
+const UNAUTHORIZED_MESSAGE =
+  "Marble rejected the credentials. If this client connected to Marble by signing in, the connection may have been revoked: ask the user to reconnect. If it uses an API key, ask the user to check their Marble API key.";
+
 /**
  * Builds a Marble API URL and serializes array query values using the comma
  * format expected by the existing API filters.
@@ -25,7 +28,7 @@ function buildUrl(apiBaseUrl: string, path: string, query?: QueryParams) {
 }
 
 /**
- * Calls the Marble API with the caller's API key and returns the parsed JSON
+ * Calls the Marble API with the caller's credential (API key or OAuth token) and returns the parsed JSON
  * body. API failures are converted into MCP-friendly errors so agents can
  * recover or ask the user for the right fix.
  */
@@ -91,9 +94,7 @@ export async function uploadMediaApi(
           : text || "The Marble API returned an error.";
 
     if (response.status === 401) {
-      throw new Error(
-        "The Marble API key is missing or invalid. Ask the user to check their MCP Marble API key."
-      );
+      throw new Error(UNAUTHORIZED_MESSAGE);
     }
 
     throw new Error(`Marble API ${response.status}: ${message}`);
@@ -150,9 +151,7 @@ async function requestJsonApi(
           : text || "The Marble API returned an error.";
 
     if (response.status === 401) {
-      throw new Error(
-        "The Marble API key is missing or invalid. Ask the user to check their MCP Marble API key."
-      );
+      throw new Error(UNAUTHORIZED_MESSAGE);
     }
 
     throw new Error(`Marble API ${response.status}: ${message}`);

@@ -5,7 +5,7 @@ export function getServerInstructions() {
   return `
 ## Marble / scope
 
-Marble is a headless CMS. These tools manage posts, taxonomy (categories, tags), authors, and media in the workspace tied to the caller's Marble API key. Use HTTP tool responses as JSON: structured fields from the Marble API plus error details when requests fail — read the payload before assuming success.
+Marble is a headless CMS. These tools manage posts, taxonomy (categories, tags), authors, and media in one workspace: the one the user chose when they connected, or the one their Marble API key belongs to. Use HTTP tool responses as JSON: structured fields from the Marble API plus error details when requests fail — read the payload before assuming success.
 
 For **datetimes**, use ISO 8601 strings. Responses return **publishedAt** and similar fields as UTC instants. When writing **publishedAt**, leave off the offset to mean workspace time.
 
@@ -30,7 +30,7 @@ Do not round-trip Markdown from a read response directly into a write request.
 
 ## Authentication and mutating actions
 
-Read-only listing and fetch tools work with keys that permit reads. **create_**, **update_**, **delete_**, **upload_** tools expect a **private** Marble API key with write access — if a call fails with authorization or permission errors, say so clearly and avoid retry loops with the same key.
+Read-only listing and fetch tools need read access. **create_**, **update_**, **delete_**, **upload_** tools need write access: a connection the user approved with content changes, or a **private** Marble API key. If a call fails with an authorization or permission error, say so clearly and don't retry with the same credentials. A revoked connection needs the user to reconnect.
 
 Tools marked destructive in MCP metadata can remove or overwrite data — confirm destructive intent with the user when context is ambiguous.
 

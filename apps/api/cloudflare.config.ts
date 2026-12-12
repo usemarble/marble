@@ -3,6 +3,7 @@ import {
   appUrl,
   baseWorker,
   dataBindings,
+  mcpResourceUrl,
   queues,
   r2S3Endpoint,
   resolveMode,
@@ -51,6 +52,12 @@ export default defineConfig((ctx) => {
         MODE: bindings.text(mode),
         APP_URL: bindings.text(dashboardOrigin),
         BETTER_AUTH_URL: bindings.text(apiUrl(mode)),
+        MCP_RESOURCE_URL: bindings.text(mcpResourceUrl(mode)),
+        // Public dynamic client registration for MCP clients without CIMD
+        // support (and MCP Inspector). Off in production until tested.
+        OAUTH_DYNAMIC_REGISTRATION: bindings.text(
+          mode === "production" ? "off" : "on"
+        ),
         AUTH_COOKIE_DOMAIN: bindings.text(
           mode === "dev" ? "" : ".marblecms.com"
         ),

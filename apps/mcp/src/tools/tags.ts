@@ -3,6 +3,7 @@ import { z } from "zod";
 import { deleteJsonApi, readJsonApi, writeJsonApi } from "@/lib/api";
 import { toolResult } from "@/lib/mcp";
 import {
+  createAnnotations,
   destructiveAnnotations,
   identifierInput,
   namedResourceBody,
@@ -52,7 +53,9 @@ export function registerTagTools(
     "create_tag",
     {
       title: "Create Tag",
-      description: "Create a new tag. Requires a private Marble API key.",
+      annotations: createAnnotations,
+      description:
+        "Create a new tag. Requires write access: a private Marble API key or a connection with content:write.",
       inputSchema: {
         body: z.object(namedResourceBody),
       },
@@ -68,7 +71,7 @@ export function registerTagTools(
     {
       title: "Update Tag",
       description:
-        "Update an existing tag by ID or slug. Requires a private Marble API key.",
+        "Update an existing tag by ID or slug. Requires write access: a private Marble API key or a connection with content:write.",
       annotations: destructiveAnnotations,
       inputSchema: {
         ...identifierInput,
@@ -92,7 +95,7 @@ export function registerTagTools(
     {
       title: "Delete Tag",
       description:
-        "Delete a tag by ID or slug. Requires a private Marble API key.",
+        "Delete a tag by ID or slug. Requires write access: a private Marble API key or a connection with content:write.",
       annotations: destructiveAnnotations,
       inputSchema: identifierInput,
     },

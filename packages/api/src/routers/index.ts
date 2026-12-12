@@ -6,6 +6,7 @@ import type {
 import { aiRouter } from "./ai";
 import { authorsRouter } from "./authors";
 import { categoriesRouter } from "./categories";
+import { connectionsRouter } from "./connections";
 import { dataTransferRouter } from "./data-transfer";
 import { fieldsRouter } from "./fields";
 import { keysRouter } from "./keys";
@@ -22,6 +23,7 @@ export const appRouter = {
   ai: aiRouter,
   authors: authorsRouter,
   categories: categoriesRouter,
+  connections: connectionsRouter,
   data: dataTransferRouter,
   fields: fieldsRouter,
   tags: tagsRouter,
