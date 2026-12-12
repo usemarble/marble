@@ -113,6 +113,30 @@ export function apiUrl(mode: Mode) {
   return apiUrls[mode];
 }
 
+const mcpUrls = {
+  production: "https://mcp.marblecms.com",
+  staging: "https://mcp-staging.marblecms.com",
+  dev: "http://localhost:8788",
+} as const satisfies Record<Mode, string>;
+
+/** The MCP Worker's origin in each mode. */
+export function mcpUrl(mode: Mode) {
+  return mcpUrls[mode];
+}
+
+/**
+ * The MCP server's canonical URL: the OAuth protected resource, and the
+ * audience of the access tokens the API Worker issues to MCP clients.
+ */
+export function mcpResourceUrl(mode: Mode) {
+  return `${mcpUrls[mode]}/mcp`;
+}
+
+/** The OAuth issuer: Better Auth's base URL on the API Worker. */
+export function oauthIssuer(mode: Mode) {
+  return `${apiUrls[mode]}/api/auth`;
+}
+
 /**
  * Hyperdrive and R2, used by api and jobs. Locally, Hyperdrive connects to
  * CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE from the app's .env.

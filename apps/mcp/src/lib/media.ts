@@ -1,3 +1,5 @@
+import { isOAuthAccessToken, oauthTokenScopes } from "./oauth";
+
 const MAX_REMOTE_MEDIA_BYTES = 5 * 1024 * 1024;
 const REMOTE_MEDIA_FETCH_TIMEOUT_MS = 10_000;
 
@@ -11,10 +13,20 @@ export function filenameFromUrl(url: string) {
   }
 }
 
+/**
+ * Fails fast for a credential that can never write: a public API key, or an
+ * OAuth token without content:write. This runs before the remote file is
+ * fetched, so a read-only connection can't make the worker download it. The
+ * Marble API still checks the scope on the upload itself.
+ */
 export function assertPrivateApiKey(apiKey: string) {
-  if (!rawApiKey(apiKey).startsWith("msk")) {
+  const raw = rawApiKey(apiKey);
+  const canWrite = isOAuthAccessToken(raw)
+    ? oauthTokenScopes(raw).includes("content:write")
+    : raw.startsWith("msk");
+  if (!canWrite) {
     throw new Error(
-      "upload_media_from_url requires a private Marble API key (msk_...)."
+      "upload_media_from_url needs write access: a private Marble API key (msk_...) or a connection with content:write."
     );
   }
 }

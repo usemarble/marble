@@ -2,7 +2,7 @@ import { findMembership, findWorkspacePlan } from "@marble/auth/access";
 import { Redis } from "@upstash/redis";
 import type { ServiceContext } from "../context";
 
-function redisFor({ env }: Pick<ServiceContext, "env">) {
+export function redisFor({ env }: Pick<ServiceContext, "env">) {
   return new Redis({ url: env.REDIS_URL, token: env.REDIS_TOKEN });
 }
 

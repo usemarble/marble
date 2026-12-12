@@ -3,7 +3,7 @@
   "name": "com.marblecms/marble",
   "title": "Marble CMS",
   "description": "Read and manage posts, authors, categories, tags, custom fields and media in Marble CMS.",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "websiteUrl": "https://docs.marblecms.com/tools/mcp",
   "repository": {
     "url": "https://github.com/usemarble/marble",
@@ -17,8 +17,8 @@
       "headers": [
         {
           "name": "Authorization",
-          "description": "Your Marble API key, as a raw key or a Bearer token. Write tools need a private key.",
-          "isRequired": true,
+          "description": "Optional Marble API key, as a raw key or a Bearer token, for scripts and clients without OAuth. Leave it out to sign in with OAuth. Write tools need a private key.",
+          "isRequired": false,
           "isSecret": true
         }
       ]

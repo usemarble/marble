@@ -3,6 +3,7 @@ import { z } from "zod";
 import { deleteJsonApi, readJsonApi, writeJsonApi } from "@/lib/api";
 import { toolResult } from "@/lib/mcp";
 import {
+  createAnnotations,
   destructiveAnnotations,
   identifierInput,
   namedResourceBody,
@@ -52,7 +53,9 @@ export function registerCategoryTools(
     "create_category",
     {
       title: "Create Category",
-      description: "Create a new category. Requires a private Marble API key.",
+      annotations: createAnnotations,
+      description:
+        "Create a new category. Requires write access: a private Marble API key or a connection with content:write.",
       inputSchema: {
         body: z.object(namedResourceBody),
       },
@@ -68,7 +71,7 @@ export function registerCategoryTools(
     {
       title: "Update Category",
       description:
-        "Update an existing category by ID or slug. Requires a private Marble API key.",
+        "Update an existing category by ID or slug. Requires write access: a private Marble API key or a connection with content:write.",
       annotations: destructiveAnnotations,
       inputSchema: {
         ...identifierInput,
@@ -92,7 +95,7 @@ export function registerCategoryTools(
     {
       title: "Delete Category",
       description:
-        "Delete a category by ID or slug. Requires a private Marble API key. Cannot delete a category that has posts assigned to it.",
+        "Delete a category by ID or slug. Requires write access: a private Marble API key or a connection with content:write. Cannot delete a category that has posts assigned to it.",
       annotations: destructiveAnnotations,
       inputSchema: identifierInput,
     },

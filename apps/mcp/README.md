@@ -19,23 +19,47 @@ From the repository root:
 pnpm --filter mcp dev
 ```
 
-`cf dev` starts the Worker locally through Vite at:
+`cf dev --mode dev` starts the Worker locally through Vite at:
 
 ```txt
-http://localhost:8787
+http://localhost:8788
 ```
 
-If that port is already in use, Vite picks the next free port.
+It calls the local API Worker at `http://localhost:8787`, which is also the
+OAuth authorization server, so run `pnpm api:dev` and `pnpm cms:dev` beside it
+to test sign-in.
 
 ### Authentication
 
-MCP clients should send a Marble API key using the standard API header:
+The server accepts two credentials.
+
+**OAuth (recommended for people).** Add the server by URL and the client signs
+in to Marble: the user picks a workspace and approves read access, and
+optionally content changes. Requests without a credential get a `401` with a
+`WWW-Authenticate` challenge that points at the protected-resource metadata:
+
+```txt
+GET /.well-known/oauth-protected-resource/mcp
+```
+
+The API Worker (Better Auth) is the authorization server. Access tokens are
+JWTs bound to this MCP URL and to one workspace. The API checks the grant,
+workspace membership and scopes on every call, so revoking a connection in
+**Settings → Connections** takes effect immediately.
+
+| Scope           | Access                                                       |
+| --------------- | ------------------------------------------------------------ |
+| `content:read`  | List, search and read posts (drafts too), authors, categories, tags, media and fields |
+| `content:write` | Create, update and delete that content and upload media      |
+| `offline_access`| Refresh the connection without signing in again              |
+
+**API keys (scripts and CI).** Send a Marble API key in the standard header:
 
 ```txt
 Authorization: <key>
 ```
 
-The MCP server also accepts these compatibility aliases for clients that need
+The server also accepts these compatibility aliases for clients that need
 custom headers:
 
 ```txt
@@ -43,24 +67,32 @@ Mcp-Marble-Api-Key: <key>
 X-Marble-Api-Key: <key>
 ```
 
-The MCP server forwards the key to the Marble API.
+Either credential is forwarded to the Marble API as a bearer token.
 
 ### Client configuration
 
 For clients that support remote Streamable HTTP MCP servers directly, use:
 
 ```txt
-http://localhost:8787/mcp
+http://localhost:8788/mcp
 ```
 
-For clients that require a local stdio command, use `mcp-remote`:
+With OAuth, that is all the configuration needed, for example:
+
+```sh
+claude mcp add --transport http marble-dev http://localhost:8788/mcp
+codex mcp add marble-dev --url http://localhost:8788/mcp && codex mcp login marble-dev
+```
+
+For clients that require a local stdio command and an API key, use
+`mcp-remote`:
 
 ```json
 {
   "command": "npx",
   "args": [
     "mcp-remote",
-    "http://localhost:8787/mcp",
+    "http://localhost:8788/mcp",
     "--header",
     "Authorization: ${MCP_MARBLE_API_KEY}"
   ],
@@ -81,7 +113,7 @@ The server currently exposes tools for:
 - Media: list, get, upload from URL, update, delete
 - Fields: list, get, create, update, delete
 
-Write operations require a private Marble API key.
+Write operations need `content:write` or a private Marble API key.
 
 ### Verification
 

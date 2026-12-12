@@ -9,6 +9,7 @@ import { createRecordId } from "@marble/db/id";
 import { post, postToTag, tag as tagTable } from "@marble/db/schema";
 import { toTagPayload, withChanges } from "@marble/events";
 import { and, asc, count, eq, ne, or, sql } from "drizzle-orm";
+import { eventActor } from "@/lib/actor";
 import { serviceContext } from "@/lib/context";
 import { requireWorkspaceId } from "@/lib/workspace";
 import {
@@ -351,8 +352,7 @@ tags.openapi(createTagRoute, async (c) => {
           workspaceId,
           resourceType: "tag",
           resourceId: row.id,
-          actorType: "api_key",
-          actorId: c.get("apiKeyId"),
+          ...eventActor(c),
           payload: toTagPayload(row),
         });
         return row;
@@ -530,8 +530,7 @@ tags.openapi(updateTagRoute, async (c) => {
           workspaceId,
           resourceType: "tag",
           resourceId: row.id,
-          actorType: "api_key",
-          actorId: c.get("apiKeyId"),
+          ...eventActor(c),
           payload: withChanges(toTagPayload(row), Object.keys(body)),
         });
         return row;
@@ -602,8 +601,7 @@ tags.openapi(deleteTagRoute, async (c) => {
           workspaceId,
           resourceType: "tag",
           resourceId: existingTag.id,
-          actorType: "api_key",
-          actorId: c.get("apiKeyId"),
+          ...eventActor(c),
           payload: toTagPayload(existingTag),
         });
         return true;

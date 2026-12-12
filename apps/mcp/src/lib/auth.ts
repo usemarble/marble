@@ -1,19 +1,15 @@
 /**
- * Reads the Marble API key from the standard API header first, then falls back
- * to custom headers for MCP clients that need them.
+ * Reads the caller's credential: an OAuth access token or a Marble API key,
+ * from the standard Authorization header first, then from the custom headers
+ * some MCP clients need for API keys. Returns null when none is sent.
  */
-export function getApiKey(request: Request) {
+export function getCredential(request: Request) {
   const authorization = request.headers.get("authorization");
-  const apiKey =
+  return (
     parseAuthorizationHeader(authorization) ??
     request.headers.get("mcp-marble-api-key") ??
-    request.headers.get("x-marble-api-key");
-
-  if (!apiKey) {
-    throw new Error("Missing Marble API key.");
-  }
-
-  return apiKey;
+    request.headers.get("x-marble-api-key")
+  );
 }
 
 /**

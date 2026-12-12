@@ -1,12 +1,33 @@
 import { z } from "zod";
 
+// Every tool states all three hints. Marble tools only touch the caller's own
+// workspace, so they are closed-world, except fetching a remote URL for media.
+
 export const readOnlyAnnotations = {
   readOnlyHint: true,
+  destructiveHint: false,
+  openWorldHint: false,
 } as const;
 
+/** Creates new content without changing or removing anything existing. */
+export const createAnnotations = {
+  readOnlyHint: false,
+  destructiveHint: false,
+  openWorldHint: false,
+} as const;
+
+/** Updates overwrite existing content and deletes remove it. */
 export const destructiveAnnotations = {
   readOnlyHint: false,
   destructiveHint: true,
+  openWorldHint: false,
+} as const;
+
+/** upload_media_from_url fetches an arbitrary public URL. */
+export const remoteFetchAnnotations = {
+  readOnlyHint: false,
+  destructiveHint: false,
+  openWorldHint: true,
 } as const;
 
 export const paginationInput = {

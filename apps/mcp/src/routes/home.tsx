@@ -57,9 +57,9 @@ homeRoute.get("/", (c) => {
               </button>
             </div>
             <p>
-              Configure your MCP client with Streamable HTTP and pass your
-              Marble API key using the <code>Authorization</code> header. Custom
-              Marble API-key headers are also supported.
+              Add this URL to your MCP client as a Streamable HTTP server and
+              sign in to Marble when it asks. Scripts and CI can send a Marble
+              API key in the <code>Authorization</code> header instead.
             </p>
           </section>
           <section>
