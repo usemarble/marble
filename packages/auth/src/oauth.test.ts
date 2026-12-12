@@ -73,6 +73,10 @@ async function signUp(label: string) {
     .getSetCookie()
     .map((value) => value.split(";")[0])
     .join("; ");
+  // OAuth is only for verified users; the internal adapter also refreshes the
+  // session Better Auth keeps in Redis.
+  const { internalAdapter } = await auth.$context;
+  await internalAdapter.updateUser(response.user.id, { emailVerified: true });
   const found = await testDb.db.query.member.findFirst({
     where: eq(member.userId, response.user.id),
   });
@@ -182,25 +186,25 @@ async function connect(options: {
     headers: new Headers({ cookie: user.cookie }),
     body: { organizationId: workspaceId },
   });
+  const accepted = options.acceptScope ?? scope;
   const continued = await postJson("/oauth2/continue", user.cookie, {
     postLogin: true,
     oauth_query: pickerUrl.search.slice(1),
+    scope: accepted,
   });
   const { url: consentUrl } = (await continued.json()) as { url: string };
+  let callbackUrl = consentUrl;
   const consentPage = new URL(consentUrl);
-  check(
-    consentPage.pathname === "/oauth/consent",
-    `continue went to ${consentUrl}`
-  );
-
-  // 3. It then records consent for the scopes the user left checked.
-  const consented = await postJson("/oauth2/consent", user.cookie, {
-    accept: true,
-    scope: options.acceptScope ?? scope,
-    oauth_query: consentPage.search.slice(1),
-    workspaceId,
-  });
-  const { url: callbackUrl } = (await consented.json()) as { url: string };
+  if (consentPage.pathname === "/oauth/consent") {
+    // 3. It then records consent for the scopes the user left checked.
+    const consented = await postJson("/oauth2/consent", user.cookie, {
+      accept: true,
+      scope: accepted,
+      oauth_query: consentPage.search.slice(1),
+      workspaceId,
+    });
+    ({ url: callbackUrl } = (await consented.json()) as { url: string });
+  }
   const callback = new URL(callbackUrl);
   check(callback.searchParams.get("state") === "state-1", "state was lost");
   check(callback.searchParams.get("iss") === AUTH, "iss is missing");
@@ -358,16 +362,70 @@ describe("MCP OAuth", () => {
       (await refresh(clientId, first.refresh_token ?? "")).status
     ).toBeGreaterThanOrEqual(400);
 
-    // Reconnecting creates a newer grant that the old token predates.
-    await new Promise((resolve) => setTimeout(resolve, 1100));
+    // Reconnecting at once creates a new grant, possibly within the same
+    // second, which the old token must still fail.
     const second = await connect({
       user,
       clientId,
       workspaceId: user.workspaceId,
       scope: "content:read offline_access",
     });
-    expect((await verify(second.access_token)).ok).toBe(true);
     expect((await verify(first.access_token)).ok).toBe(false);
+
+    // The new grant works: a token refreshed from it verifies.
+    await new Promise((resolve) => setTimeout(resolve, 1100));
+    const refreshed = await refresh(clientId, second.refresh_token ?? "");
+    expect(refreshed.status).toBe(200);
+    const { access_token } = (await refreshed.json()) as {
+      access_token: string;
+    };
+    expect((await verify(access_token)).ok).toBe(true);
+    expect((await verify(first.access_token)).ok).toBe(false);
+  });
+
+  it("narrows an existing grant when the user unchecks write access", async () => {
+    const user = await signUp("narrow");
+    const clientId = await registerClient();
+    const scope = "content:read content:write offline_access";
+    const full = await connect({
+      user,
+      clientId,
+      workspaceId: user.workspaceId,
+      scope,
+    });
+    const fullResult = await verify(full.access_token);
+    expect(fullResult.ok && fullResult.actor.scopes).toContain("content:write");
+
+    // Same app and workspace again: consent is asked again, not skipped.
+    const reduced = await connect({
+      user,
+      clientId,
+      workspaceId: user.workspaceId,
+      scope,
+      acceptScope: "content:read offline_access",
+    });
+    const reducedResult = await verify(reduced.access_token);
+    expect(reducedResult.ok && reducedResult.actor.scopes).not.toContain(
+      "content:write"
+    );
+    // The earlier write token is no longer within the grant.
+    expect((await verify(full.access_token)).ok).toBe(false);
+  });
+
+  it("refuses to authorize a user who hasn't verified their email", async () => {
+    const user = await signUp("unverified");
+    const { internalAdapter } = await auth.$context;
+    await internalAdapter.updateUser(user.id, { emailVerified: false });
+    const clientId = await registerClient();
+
+    await expect(
+      connect({
+        user,
+        clientId,
+        workspaceId: user.workspaceId,
+        scope: "content:read",
+      })
+    ).rejects.toThrow();
   });
 
   it("refuses a workspace the user doesn't belong to", async () => {

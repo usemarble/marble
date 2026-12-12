@@ -1,6 +1,7 @@
 import { cimd } from "@better-auth/cimd";
 import { drizzleAdapter } from "@better-auth/drizzle-adapter";
 import { mcp } from "@better-auth/mcp";
+import { verifyOAuthQueryParams } from "@better-auth/oauth-provider";
 import type { DbClient } from "@marble/db";
 import { createRecordId } from "@marble/db/id";
 import {
@@ -43,7 +44,7 @@ import {
 } from "better-auth/api";
 import { betterAuth } from "better-auth/minimal";
 import { emailOTP, jwt, organization } from "better-auth/plugins";
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { customAlphabet } from "nanoid";
 import { clearMembership, clearWorkspacePlan, findMembership } from "./access";
 import { trackRegistrationCompleted } from "./analytics";
@@ -146,6 +147,46 @@ export function createAuth({ db, env }: { db: DbClient; env: AuthEnv }) {
   // runs, so their IDs are read first to clear their cached memberships.
   const membersOfDeletedWorkspaces = new Map<string, string[]>();
 
+  async function narrowExistingGrant(ctx: {
+    body?: unknown;
+    context: { secret: string };
+  }) {
+    const chosen = getBodyString(ctx.body, "scope");
+    const oauthQuery = getBodyString(ctx.body, "oauth_query");
+    if (chosen === undefined || !oauthQuery) {
+      return;
+    }
+    if (!(await verifyOAuthQueryParams(oauthQuery, ctx.context.secret))) {
+      throw new APIError("BAD_REQUEST", { error: "invalid_signature" });
+    }
+    const clientId = new URLSearchParams(oauthQuery).get("client_id");
+    const session = await getSessionFromCtx(ctx as never);
+    const workspaceId = session ? activeWorkspaceOf(session.session) : null;
+    if (!(clientId && session && workspaceId)) {
+      return;
+    }
+
+    const existing = await db.query.oauthConsent.findFirst({
+      where: and(
+        eq(oauthConsent.clientId, clientId),
+        eq(oauthConsent.userId, session.user.id),
+        eq(oauthConsent.referenceId, workspaceId)
+      ),
+      columns: { id: true, scopes: true },
+    });
+    if (!existing) {
+      return;
+    }
+    const chosenScopes = new Set(chosen.split(" ").filter(Boolean));
+    const narrowed = existing.scopes.filter((scope) => chosenScopes.has(scope));
+    if (narrowed.length !== existing.scopes.length) {
+      await db
+        .update(oauthConsent)
+        .set({ scopes: narrowed, updatedAt: new Date() })
+        .where(eq(oauthConsent.id, existing.id));
+    }
+  }
+
   const auth = betterAuth({
     secret: env.BETTER_AUTH_SECRET,
     baseURL: env.BETTER_AUTH_URL,
@@ -192,6 +233,15 @@ export function createAuth({ db, env }: { db: DbClient; env: AuthEnv }) {
               },
             };
           }
+          return;
+        }
+
+        if (ctx.path === "/oauth2/continue") {
+          // The consent page sends the permissions the user left checked. If
+          // the app already holds a broader grant for this workspace, narrow
+          // it first: Better Auth would otherwise skip consent and reissue
+          // the broader scopes.
+          await narrowExistingGrant(ctx);
           return;
         }
 
@@ -488,10 +538,10 @@ export function createAuth({ db, env }: { db: DbClient; env: AuthEnv }) {
         postLogin: {
           page: `${env.APP_URL}/oauth/consent`,
           // Every authorization asks which workspace to connect. Continuing
-          // from the page is accepted only once the session's active
-          // workspace is one the user belongs to.
+          // from the page is accepted only for a verified user whose active
+          // workspace is one they belong to.
           shouldRedirect: async ({ session, user, isContinuation }) => {
-            if (!isContinuation) {
+            if (!(isContinuation && user.emailVerified)) {
               return true;
             }
             const workspaceId = activeWorkspaceOf(session);
@@ -504,6 +554,14 @@ export function createAuth({ db, env }: { db: DbClient; env: AuthEnv }) {
           // it on the consent and tokens, so switching the dashboard's
           // workspace later never moves an existing grant.
           consentReferenceId: async ({ session, user }) => {
+            // The dashboard serves nothing to unverified users; neither does
+            // this. Checked here because this runs before any code is issued.
+            if (!user.emailVerified) {
+              throw new APIError("FORBIDDEN", {
+                error: "access_denied",
+                error_description: "Verify your email address first.",
+              });
+            }
             const workspaceId = activeWorkspaceOf(session);
             if (
               !(

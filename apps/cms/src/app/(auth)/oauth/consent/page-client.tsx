@@ -144,7 +144,13 @@ function ConsentForm({
         "/oauth2/continue",
         {
           method: "POST",
-          body: { postLogin: true, oauth_query: oauthQuery },
+          // The checked permissions go along so the server can narrow a
+          // grant this app already holds before deciding to skip consent.
+          body: {
+            postLogin: true,
+            oauth_query: oauthQuery,
+            scope: grantedScopes.join(" "),
+          },
         }
       );
       const next = continued.data?.url;
@@ -156,7 +162,8 @@ function ConsentForm({
 
       // Better Auth hands the request back here for consent, which this
       // screen has already collected. If the application already holds a
-      // matching grant, it skips straight to the application instead.
+      // grant matching exactly what's checked, it goes straight back to the
+      // application instead.
       const nextUrl = new URL(next, window.location.origin);
       if (
         nextUrl.origin === window.location.origin &&

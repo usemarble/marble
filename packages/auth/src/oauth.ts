@@ -1,12 +1,14 @@
 import type { DbClient } from "@marble/db";
+import { createRecordId } from "@marble/db/id";
 import {
   jwks,
   oauthAccessToken,
   oauthConsent,
   oauthRefreshToken,
+  verification,
 } from "@marble/db/schema";
 import type { Redis } from "@upstash/redis";
-import { and, eq, isNull } from "drizzle-orm";
+import { and, eq, gt, isNull } from "drizzle-orm";
 import {
   decodeProtectedHeader,
   importJWK,
@@ -48,6 +50,20 @@ const JWT_SHAPE = /^eyJ[\w-]*\.[\w-]+\.[\w-]+$/;
  */
 export function looksLikeJwt(value: string) {
   return JWT_SHAPE.test(value);
+}
+
+/**
+ * How long a revocation marker outlives the revocation: longer than any access
+ * token issued before it can live (one hour).
+ */
+const REVOCATION_MARKER_TTL_MS = 2 * 60 * 60 * 1000;
+
+function revocationMarkerId(grant: {
+  clientId: string;
+  userId: string;
+  workspaceId: string;
+}) {
+  return `oauth-grant-revoked:${grant.clientId}:${grant.userId}:${grant.workspaceId}`;
 }
 
 export function parseScopes(scope: unknown): string[] {
@@ -127,7 +143,8 @@ async function verifySignature(
  * still unexpired:
  * - the grant (the consent row for this client, user and workspace) still
  *   exists, and was created no later than the token. Revoking deletes the
- *   row, so a later reconnect creates a newer row that older tokens can't use;
+ *   row and records when, so a reconnect creates a newer grant that older
+ *   tokens can't use, even within the same second;
  * - the token's scopes are still within the grant's scopes;
  * - the user is still a member of the workspace.
  */
@@ -173,6 +190,25 @@ export async function verifyOAuthAccessToken({
   if (typeof payload.iat !== "number" || payload.iat < grantCreatedAt) {
     return invalid("This connection was revoked. Reconnect to Marble.");
   }
+  // A grant recreated within the same second as a revocation shares its
+  // rounded creation time with tokens from the revoked grant, so revocation
+  // also leaves a marker, kept in milliseconds, that older tokens fail.
+  const markers = await db
+    .select({ value: verification.value })
+    .from(verification)
+    .where(
+      and(
+        eq(
+          verification.identifier,
+          revocationMarkerId({ clientId, userId, workspaceId })
+        ),
+        gt(verification.expiresAt, new Date())
+      )
+    );
+  const revokedAt = Math.max(0, ...markers.map((m) => Number(m.value) || 0));
+  if (payload.iat * 1000 <= revokedAt) {
+    return invalid("This connection was revoked. Reconnect to Marble.");
+  }
   if (!scopes.every((scope) => grant.scopes.includes(scope))) {
     return invalid("The connection's permissions changed. Reconnect.");
   }
@@ -196,9 +232,10 @@ export async function verifyOAuthAccessToken({
 }
 
 /**
- * Revokes one grant: removes the consent row (which immediately invalidates
- * every access token issued under it, see `verifyOAuthAccessToken`) and
- * revokes its refresh and stored access tokens so it can't be refreshed.
+ * Revokes one grant: removes the consent row and records the revocation time
+ * (which immediately invalidates every access token issued under it, see
+ * `verifyOAuthAccessToken`), and revokes its refresh and stored access tokens
+ * so it can't be refreshed.
  */
 export async function revokeOAuthGrant(
   db: DbClient,
@@ -206,6 +243,14 @@ export async function revokeOAuthGrant(
 ) {
   const now = new Date();
   await db.transaction(async (tx) => {
+    await tx.insert(verification).values({
+      id: createRecordId(),
+      identifier: revocationMarkerId(grant),
+      value: String(now.getTime()),
+      expiresAt: new Date(now.getTime() + REVOCATION_MARKER_TTL_MS),
+      createdAt: now,
+      updatedAt: now,
+    });
     await tx
       .delete(oauthConsent)
       .where(

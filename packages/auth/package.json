@@ -21,6 +21,7 @@
     "@better-auth/cimd": "1.7.25",
     "@better-auth/drizzle-adapter": "1.7.25",
     "@better-auth/mcp": "1.7.25",
+    "@better-auth/oauth-provider": "1.7.25",
     "@databuddy/sdk": "^3.5.3",
     "@marble/db": "workspace:*",
     "@marble/email": "workspace:*",
