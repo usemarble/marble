@@ -89,8 +89,9 @@ clients that can't sign in, see [API keys](#api-keys).
 ## Authentication
 
 1. Sign in to Marble in the browser and verify your email if prompted.
-2. Choose the workspace you want the assistant to access. Switching workspaces
-   in the dashboard later won't change this connection.
+2. Choose the workspace you want the assistant to access from the **Workspace**
+   dropdown. Switching workspaces in the dashboard later won't change this
+   connection.
 3. Review the permissions and select **Authorize**. Return to your MCP client.
 
 Try asking **“Use marble to list my five most recent published posts.”**
@@ -104,9 +105,15 @@ This checks the connection without changing any content.
 | Write content | Read, create, edit, publish, and delete content, and upload media. |
 | Stay connected | Refresh access without prompting you to sign in again. |
 
-If the client requests both read and write access, clear the write checkbox
-to connect in read-only mode. To revoke access, open **Settings → Connections**
-in the workspace. Owners and admins can also revoke other members' connections.
+If the client requests both read and write access, turn off the **Write
+content** switch to connect in read-only mode. Turn off **Stay connected** to
+skip refresh access, so the client asks you to sign in again when its access
+expires. Permissions marked **Required** can't be turned off.
+
+To revoke access, open **Settings → Connections** in the workspace, select the
+app to expand its details, and select **Revoke access**. The expanded details
+show who connected the app, when, and what it can access. Owners and admins can
+also revoke other members' connections.
 
 ## API keys
 
