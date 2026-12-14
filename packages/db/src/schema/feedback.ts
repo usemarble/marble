@@ -9,46 +9,49 @@ import {
 import { user } from "./auth";
 import { workspace } from "./workspaces";
 
-/** Where a report came from. Only the MCP tool sends feedback today. */
-export const AGENT_FEEDBACK_SOURCES = ["mcp", "api", "docs"] as const;
-export const AGENT_FEEDBACK_KINDS = [
+/**
+ * Where a report came from: an agent through the MCP server or API, the docs,
+ * or a person in the dashboard (`app`).
+ */
+export const FEEDBACK_SOURCES = ["mcp", "api", "docs", "app"] as const;
+export const FEEDBACK_KINDS = [
   "bug",
   "missing",
   "confusing",
   "idea",
 ] as const;
-export const AGENT_FEEDBACK_IMPACTS = [
+export const FEEDBACK_IMPACTS = [
   "blocked",
   "worked_around",
   "friction",
 ] as const;
-export const AGENT_FEEDBACK_STATUSES = [
+export const FEEDBACK_STATUSES = [
   "new",
   "triaged",
   "done",
   "ignored",
 ] as const;
 
-export type AgentFeedbackSource = (typeof AGENT_FEEDBACK_SOURCES)[number];
-export type AgentFeedbackKind = (typeof AGENT_FEEDBACK_KINDS)[number];
-export type AgentFeedbackImpact = (typeof AGENT_FEEDBACK_IMPACTS)[number];
-export type AgentFeedbackStatus = (typeof AGENT_FEEDBACK_STATUSES)[number];
+export type FeedbackSource = (typeof FEEDBACK_SOURCES)[number];
+export type FeedbackKind = (typeof FEEDBACK_KINDS)[number];
+export type FeedbackImpact = (typeof FEEDBACK_IMPACTS)[number];
+export type FeedbackStatus = (typeof FEEDBACK_STATUSES)[number];
 
 /**
- * Reports agents send about Marble itself: bugs, missing features and
- * confusing behavior they hit while working for a user. Every column written
- * by the agent is untrusted text, so escape it wherever it is displayed.
+ * Reports about Marble itself: bugs, missing features and confusing behavior,
+ * from agents working for a user or from people in the dashboard. Every text
+ * column is untrusted input, so escape it wherever it is displayed.
  */
-export const agentFeedback = pgTable(
-  "agent_feedback",
+export const feedback = pgTable(
+  "feedback",
   {
     id: text("id").primaryKey().$defaultFn(createId).notNull(),
     workspaceId: text("workspaceId").notNull(),
-    /** Set for OAuth connections; API keys carry no user. */
+    /** Set for OAuth connections and the dashboard; API keys carry no user. */
     userId: text("userId"),
-    source: text("source").$type<AgentFeedbackSource>().notNull(),
-    kind: text("kind").$type<AgentFeedbackKind>().notNull(),
-    impact: text("impact").$type<AgentFeedbackImpact>(),
+    source: text("source").$type<FeedbackSource>().notNull(),
+    kind: text("kind").$type<FeedbackKind>().notNull(),
+    impact: text("impact").$type<FeedbackImpact>(),
     message: text("message").notNull(),
     task: text("task"),
     toolName: text("toolName"),
@@ -57,7 +60,7 @@ export const agentFeedback = pgTable(
     clientVersion: text("clientVersion"),
     serverVersion: text("serverVersion"),
     status: text("status")
-      .$type<AgentFeedbackStatus>()
+      .$type<FeedbackStatus>()
       .default("new")
       .notNull(),
     resolvedAt: timestamp("resolvedAt", { precision: 3, mode: "date" }),
@@ -66,25 +69,25 @@ export const agentFeedback = pgTable(
       .notNull(),
   },
   (table) => [
-    index("agent_feedback_workspaceId_createdAt_idx").on(
+    index("feedback_workspaceId_createdAt_idx").on(
       table.workspaceId,
       table.createdAt
     ),
-    index("agent_feedback_status_createdAt_idx").on(
+    index("feedback_status_createdAt_idx").on(
       table.status,
       table.createdAt
     ),
     foreignKey({
       columns: [table.workspaceId],
       foreignColumns: [workspace.id],
-      name: "agent_feedback_workspaceId_fkey",
+      name: "feedback_workspaceId_fkey",
     })
       .onUpdate("cascade")
       .onDelete("cascade"),
     foreignKey({
       columns: [table.userId],
       foreignColumns: [user.id],
-      name: "agent_feedback_userId_fkey",
+      name: "feedback_userId_fkey",
     })
       .onUpdate("cascade")
       .onDelete("set null"),

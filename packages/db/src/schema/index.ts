@@ -45,7 +45,7 @@ import {
   workspaceEventSourceEnum,
   workspaceEventTypeEnum,
 } from "./enums";
-import { agentFeedback } from "./feedback";
+import { feedback } from "./feedback";
 import { field, fieldOption, fieldValue } from "./fields";
 import { media } from "./media";
 import {
@@ -171,7 +171,7 @@ export const schema = {
   webhookDeliveryAttempt,
   usageEvent,
   usageAlert,
-  agentFeedback,
+  feedback,
   exportJob,
   importJob,
   importItem,

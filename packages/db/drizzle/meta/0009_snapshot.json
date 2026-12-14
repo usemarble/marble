@@ -6164,8 +6164,8 @@
       "checkConstraints": {},
       "isRLSEnabled": false
     },
-    "public.agent_feedback": {
-      "name": "agent_feedback",
+    "public.feedback": {
+      "name": "feedback",
       "schema": "",
       "columns": {
         "id": {
@@ -6267,8 +6267,8 @@
         }
       },
       "indexes": {
-        "agent_feedback_workspaceId_createdAt_idx": {
-          "name": "agent_feedback_workspaceId_createdAt_idx",
+        "feedback_workspaceId_createdAt_idx": {
+          "name": "feedback_workspaceId_createdAt_idx",
           "columns": [
             {
               "expression": "workspaceId",
@@ -6288,8 +6288,8 @@
           "method": "btree",
           "with": {}
         },
-        "agent_feedback_status_createdAt_idx": {
-          "name": "agent_feedback_status_createdAt_idx",
+        "feedback_status_createdAt_idx": {
+          "name": "feedback_status_createdAt_idx",
           "columns": [
             {
               "expression": "status",
@@ -6311,18 +6311,18 @@
         }
       },
       "foreignKeys": {
-        "agent_feedback_workspaceId_fkey": {
-          "name": "agent_feedback_workspaceId_fkey",
-          "tableFrom": "agent_feedback",
+        "feedback_workspaceId_fkey": {
+          "name": "feedback_workspaceId_fkey",
+          "tableFrom": "feedback",
           "tableTo": "workspace",
           "columnsFrom": ["workspaceId"],
           "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "cascade"
         },
-        "agent_feedback_userId_fkey": {
-          "name": "agent_feedback_userId_fkey",
-          "tableFrom": "agent_feedback",
+        "feedback_userId_fkey": {
+          "name": "feedback_userId_fkey",
+          "tableFrom": "feedback",
           "tableTo": "user",
           "columnsFrom": ["userId"],
           "columnsTo": ["id"],

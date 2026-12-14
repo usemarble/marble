@@ -1,11 +1,11 @@
 import { createRoute, OpenAPIHono, z } from "@hono/zod-openapi";
 import { createRecordId } from "@marble/db/id";
 import {
-  AGENT_FEEDBACK_IMPACTS,
-  AGENT_FEEDBACK_KINDS,
-  agentFeedback,
+  FEEDBACK_IMPACTS,
+  FEEDBACK_KINDS,
+  feedback as feedbackTable,
 } from "@marble/db/schema";
-import { and, count, eq, gte } from "drizzle-orm";
+import { and, count, eq, gte, sql } from "drizzle-orm";
 import { requireWorkspaceId } from "@/lib/workspace";
 import {
   ErrorSchema,
@@ -29,11 +29,11 @@ export const SubmitFeedbackBodySchema = z
       example:
         "create_post returned 400 for a scheduled post with publishedAt 2027-01-05T09:00:00. The error didn't say which field was wrong.",
     }),
-    kind: z.enum(AGENT_FEEDBACK_KINDS).openapi({
+    kind: z.enum(FEEDBACK_KINDS).openapi({
       description:
         "bug: something broke. missing: a capability Marble lacks. confusing: docs, errors or behavior were unclear. idea: a suggestion.",
     }),
-    impact: z.enum(AGENT_FEEDBACK_IMPACTS).optional().openapi({
+    impact: z.enum(FEEDBACK_IMPACTS).optional().openapi({
       description:
         "blocked: the task couldn't be finished. worked_around: it was finished another way. friction: it worked but was harder than it should be.",
     }),
@@ -185,26 +185,6 @@ feedback.openapi(submitFeedbackRoute, async (c) => {
     const workspaceId = requireWorkspaceId(c);
     const body = c.req.valid("json");
 
-    const [recent] = await db
-      .select({ value: count() })
-      .from(agentFeedback)
-      .where(
-        and(
-          eq(agentFeedback.workspaceId, workspaceId),
-          gte(agentFeedback.createdAt, new Date(Date.now() - HOUR_MS))
-        )
-      );
-
-    if ((recent?.value ?? 0) >= FEEDBACK_HOURLY_LIMIT) {
-      return c.json(
-        {
-          error: "Too many feedback reports",
-          message: `This workspace has sent ${FEEDBACK_HOURLY_LIMIT} reports in the last hour. Combine related observations into one report and try again later.`,
-        },
-        429 as const
-      );
-    }
-
     const report = {
       id: createRecordId(),
       workspaceId,
@@ -214,14 +194,44 @@ feedback.openapi(submitFeedbackRoute, async (c) => {
       impact: body.impact ?? null,
       message: redactSecrets(body.message),
       task: redactOptional(body.task),
-      toolName: body.toolName ?? null,
+      toolName: redactOptional(body.toolName),
       error: redactOptional(body.error),
-      clientName: body.clientName ?? null,
-      clientVersion: body.clientVersion ?? null,
-      serverVersion: body.serverVersion ?? null,
+      clientName: redactOptional(body.clientName),
+      clientVersion: redactOptional(body.clientVersion),
+      serverVersion: redactOptional(body.serverVersion),
     };
 
-    await db.insert(agentFeedback).values(report);
+    // The lock makes count-then-insert atomic per workspace, so concurrent
+    // requests can't each see room under the limit.
+    const accepted = await db.transaction(async (tx) => {
+      await tx.execute(
+        sql`SELECT pg_advisory_xact_lock(hashtextextended(${`feedback:${workspaceId}`}, 0))`
+      );
+      const [recent] = await tx
+        .select({ value: count() })
+        .from(feedbackTable)
+        .where(
+          and(
+            eq(feedbackTable.workspaceId, workspaceId),
+            gte(feedbackTable.createdAt, new Date(Date.now() - HOUR_MS))
+          )
+        );
+      if ((recent?.value ?? 0) >= FEEDBACK_HOURLY_LIMIT) {
+        return false;
+      }
+      await tx.insert(feedbackTable).values(report);
+      return true;
+    });
+
+    if (!accepted) {
+      return c.json(
+        {
+          error: "Too many feedback reports",
+          message: `This workspace has sent ${FEEDBACK_HOURLY_LIMIT} reports in the last hour. Combine related observations into one report and try again later.`,
+        },
+        429 as const
+      );
+    }
 
     const webhookUrl = c.env.FEEDBACK_DISCORD_WEBHOOK_URL;
     if (webhookUrl) {

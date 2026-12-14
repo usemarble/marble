@@ -1,10 +1,5 @@
 import { createRecordId } from "@marble/db/id";
-import {
-  agentFeedback,
-  apiKey,
-  usageEvent,
-  workspace,
-} from "@marble/db/schema";
+import { apiKey, feedback, usageEvent, workspace } from "@marble/db/schema";
 import { createTestDatabase, type TestDatabase } from "@marble/db/testing";
 import type { ApiScope } from "@marble/utils/api-key-scopes";
 import { eq } from "drizzle-orm";
@@ -111,8 +106,8 @@ async function fixture(extraEnv: Record<string, unknown> = {}) {
   }
 
   const rows = () =>
-    testDb.db.query.agentFeedback.findMany({
-      where: eq(agentFeedback.workspaceId, workspaceId),
+    testDb.db.query.feedback.findMany({
+      where: eq(feedback.workspaceId, workspaceId),
     });
 
   return { workspaceId, keys, send, rows };
@@ -168,6 +163,7 @@ describe("POST /v1/feedback", () => {
       ...validReport,
       message: "Called create_post with msk_abc123DEF and it failed.",
       error: "Authorization: Bearer eyJhbGciOi.eyJzdWIiOi.c2lnbmF0dXJl",
+      toolName: "/v1/posts?key=msk_leaked",
       source: "mcp",
     });
 
@@ -176,12 +172,13 @@ describe("POST /v1/feedback", () => {
       "Called create_post with [redacted] and it failed."
     );
     expect(row?.error).toBe("Authorization: [redacted]");
+    expect(row?.toolName).toBe("/v1/posts?key=[redacted]");
     expect(row?.source).toBe("mcp");
   });
 
   it("limits each workspace per hour", async () => {
     const f = await fixture();
-    await testDb.db.insert(agentFeedback).values(
+    await testDb.db.insert(feedback).values(
       Array.from({ length: FEEDBACK_HOURLY_LIMIT }, () => ({
         id: createRecordId(),
         workspaceId: f.workspaceId,
