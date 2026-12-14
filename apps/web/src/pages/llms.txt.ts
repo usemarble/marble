@@ -33,6 +33,7 @@ Use this file as a compact guide to Marble's public product documentation and ma
 - [MCP server card](https://marblecms.com/.well-known/mcp/server-card.json): Root-domain server card for the Marble remote MCP server.
 - [Remote MCP endpoint](https://mcp.marblecms.com/mcp): Streamable HTTP MCP endpoint. Requires a Marble API key in a supported header.
 - [Marble TypeScript SDK](https://docs.marblecms.com/tools/sdk): Official SDK with type safety, retries, pagination helpers, and framework-agnostic access.
+- [Sending feedback](https://marblecms.com/feedback.md): How agents can report bugs, missing features, and unclear errors to the Marble team, with the user's agreement.
 
 ## Features
 
