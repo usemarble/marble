@@ -12,6 +12,7 @@ export const ROUTES = [
   "cache",
   "media",
   "fields",
+  "feedback",
 ];
 
 export const MAX_UPLOAD_SIZE = 5 * 1024 * 1024;

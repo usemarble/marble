@@ -25,6 +25,7 @@ import { ratelimit } from "./middleware/ratelimit";
 import { scopeAuthorization } from "./middleware/scope-authorization";
 import authorsRoutes from "./routes/authors";
 import categoriesRoutes from "./routes/categories";
+import feedbackRoutes from "./routes/feedback";
 import fieldsRoutes from "./routes/fields";
 import mediaRoutes from "./routes/media";
 import postsRoutes from "./routes/posts";
@@ -248,6 +249,7 @@ apiKeyV1.route("/tags", tagsRoutes);
 apiKeyV1.route("/authors", authorsRoutes);
 apiKeyV1.route("/media", mediaRoutes);
 apiKeyV1.route("/fields", fieldsRoutes);
+apiKeyV1.route("/feedback", feedbackRoutes);
 
 // Mount apiKeyV1 under /v1 to automatically merge OpenAPI specs
 app.route("/v1", apiKeyV1);

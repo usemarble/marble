@@ -5,6 +5,7 @@ export * from "./billing";
 export * from "./content";
 export * from "./data-transfer";
 export * from "./enums";
+export * from "./feedback";
 export * from "./fields";
 export * from "./media";
 export * from "./oauth";
@@ -44,6 +45,7 @@ import {
   workspaceEventSourceEnum,
   workspaceEventTypeEnum,
 } from "./enums";
+import { agentFeedback } from "./feedback";
 import { field, fieldOption, fieldValue } from "./fields";
 import { media } from "./media";
 import {
@@ -169,6 +171,7 @@ export const schema = {
   webhookDeliveryAttempt,
   usageEvent,
   usageAlert,
+  agentFeedback,
   exportJob,
   importJob,
   importItem,

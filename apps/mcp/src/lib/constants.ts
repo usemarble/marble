@@ -1,3 +1,6 @@
+/** Keep in step with the version in server.json. */
+export const MCP_SERVER_VERSION = "1.1.0";
+
 export const MCP_TOOL_GROUPS = [
   {
     name: "Posts",
@@ -109,6 +112,16 @@ export const MCP_TOOL_GROUPS = [
       {
         name: "delete_field",
         description: "Delete a custom field by ID or key.",
+      },
+    ],
+  },
+  {
+    name: "Feedback",
+    description: "Tell the Marble team about bugs, gaps and confusing tools.",
+    tools: [
+      {
+        name: "submit_feedback",
+        description: "Send feedback about Marble, with the user's agreement.",
       },
     ],
   },

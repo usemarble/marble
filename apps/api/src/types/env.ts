@@ -35,3 +35,16 @@ export interface ApiKeyApp {
   Bindings: Env;
   Variables: ApiKeyVariables;
 }
+
+declare global {
+  namespace Cloudflare {
+    interface Env {
+      /**
+       * Optional Discord webhook that gets a short ping for each agent
+       * feedback report. Set it with `wrangler secret put`; without it,
+       * reports are only stored.
+       */
+      FEEDBACK_DISCORD_WEBHOOK_URL?: string;
+    }
+  }
+}
