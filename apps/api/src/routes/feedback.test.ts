@@ -13,7 +13,11 @@ import {
   vi,
 } from "vitest";
 import { hashApiKey } from "@/lib/crypto";
-import { FEEDBACK_HOURLY_LIMIT, redactSecrets } from "./feedback";
+import {
+  buildDiscordPayload,
+  FEEDBACK_HOURLY_LIMIT,
+  redactSecrets,
+} from "./feedback";
 
 let testDb: TestDatabase;
 
@@ -218,7 +222,7 @@ describe("POST /v1/feedback", () => {
     const init = discord.mock.calls[0]?.[1];
     const payload = JSON.parse(String(init?.body));
     expect(payload.allowed_mentions).toEqual({ parse: [] });
-    expect(payload.content).toContain("the slug field crashes");
+    expect(payload.embeds[0].description).toContain("the slug field crashes");
   });
 });
 
@@ -233,5 +237,70 @@ describe("redactSecrets", () => {
     expect(redactSecrets("mpk_123 and msk_456")).toBe(
       "[redacted] and [redacted]"
     );
+  });
+});
+
+describe("buildDiscordPayload", () => {
+  const report = {
+    id: "report_1",
+    workspaceId: "workspace_1",
+    userId: "user_1",
+    source: "mcp",
+    kind: "bug",
+    impact: "blocked",
+    message: "create_post failed on an emoji slug.",
+    task: "Publish the launch post",
+    toolName: "create_post",
+    error: "Marble API 500: ```boom```",
+    clientName: "Claude Code",
+    clientVersion: "2.1.0",
+    serverVersion: "1.1.0",
+  };
+  const receivedAt = new Date("2026-12-14T14:00:00Z");
+
+  it("puts every stored field in one embed", () => {
+    const [embed] = buildDiscordPayload(report, receivedAt).embeds;
+    const fields = Object.fromEntries(
+      (embed?.fields ?? []).map((field) => [field.name, field.value])
+    );
+
+    expect(embed?.title).toBe("Agent feedback: Bug");
+    expect(embed?.description).toBe(report.message);
+    expect(embed?.timestamp).toBe("2026-12-14T14:00:00.000Z");
+    expect(embed?.footer.text).toBe("report_1 · workspace workspace_1");
+    expect(fields).toMatchObject({
+      Task: "Publish the launch post",
+      Tool: "`create_post`",
+      Impact: "blocked",
+      Source: "mcp",
+      Client: "Claude Code 2.1.0",
+      Server: "1.1.0",
+      User: "user_1",
+    });
+    expect(fields.Error).not.toContain("```boom");
+  });
+
+  it("leaves out empty fields and labels people's feedback", () => {
+    const [embed] = buildDiscordPayload(
+      {
+        ...report,
+        source: "app",
+        kind: "idea",
+        impact: null,
+        task: null,
+        toolName: null,
+        error: null,
+        clientName: null,
+        clientVersion: null,
+        serverVersion: null,
+      },
+      receivedAt
+    ).embeds;
+
+    expect(embed?.title).toBe("User feedback: Idea");
+    expect(embed?.fields.map((field) => field.name)).toEqual([
+      "Source",
+      "User",
+    ]);
   });
 });

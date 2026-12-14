@@ -121,41 +121,108 @@ export function redactSecrets(value: string): string {
 const redactOptional = (value: string | undefined) =>
   value === undefined ? null : redactSecrets(value);
 
-/** Keeps the Discord ping short; the full report stays in the database. */
 function truncate(value: string, max: number) {
   return value.length > max ? `${value.slice(0, max - 1)}…` : value;
 }
 
+const KIND_COLORS: Record<string, number> = {
+  bug: 0xe5_48_4d,
+  confusing: 0xf5_a5_24,
+  missing: 0x3b_82_f6,
+  idea: 0x22_c5_5e,
+};
+
+const KIND_LABELS: Record<string, string> = {
+  bug: "Bug",
+  confusing: "Confusing",
+  missing: "Missing",
+  idea: "Idea",
+};
+
+export interface FeedbackNotification {
+  id: string;
+  workspaceId: string;
+  userId: string | null;
+  source: string;
+  kind: string;
+  impact: string | null;
+  message: string;
+  task: string | null;
+  toolName: string | null;
+  error: string | null;
+  clientName: string | null;
+  clientVersion: string | null;
+  serverVersion: string | null;
+}
+
+/** A triple backtick in agent text would end the code block early. */
+const escapeCodeBlock = (value: string) =>
+  value.replaceAll("```", "`\u200b``");
+
+interface EmbedField {
+  name: string;
+  value: string;
+  inline: boolean;
+}
+
+/**
+ * Builds the Discord webhook body: one embed per report, coloured by kind,
+ * with every stored field. Discord caps an embed's description at 4096
+ * characters and a field's value at 1024.
+ */
+export function buildDiscordPayload(
+  report: FeedbackNotification,
+  receivedAt: Date
+) {
+  const client = [report.clientName, report.clientVersion]
+    .filter(Boolean)
+    .join(" ");
+  const fields: EmbedField[] = [];
+  const add = (name: string, value: string | null, inline = false) => {
+    if (value) {
+      fields.push({ name, value: truncate(value, 1024), inline });
+    }
+  };
+
+  add("Task", report.task);
+  add("Tool", report.toolName && `\`${report.toolName}\``, true);
+  add("Impact", report.impact, true);
+  add("Source", report.source, true);
+  add("Client", client, true);
+  add("Server", report.serverVersion, true);
+  add("User", report.userId, true);
+  add(
+    "Error",
+    report.error &&
+      `\`\`\`\n${truncate(escapeCodeBlock(report.error), 1000)}\n\`\`\``
+  );
+
+  const who = report.source === "app" ? "User" : "Agent";
+  return {
+    embeds: [
+      {
+        title: `${who} feedback: ${KIND_LABELS[report.kind] ?? report.kind}`,
+        description: truncate(report.message, 4096),
+        color: KIND_COLORS[report.kind] ?? 0x88_88_88,
+        fields,
+        footer: { text: `${report.id} · workspace ${report.workspaceId}` },
+        timestamp: receivedAt.toISOString(),
+      },
+    ],
+    // Report text is agent-written: never let it ping anyone.
+    allowed_mentions: { parse: [] },
+  };
+}
+
 async function notifyDiscord(
   webhookUrl: string,
-  report: {
-    id: string;
-    workspaceId: string;
-    kind: string;
-    impact: string | null;
-    toolName: string | null;
-    clientName: string | null;
-    message: string;
-  }
+  report: FeedbackNotification
 ) {
-  const header = [
-    `**${report.kind}**`,
-    report.impact,
-    report.toolName && `tool: ${report.toolName}`,
-    report.clientName && `client: ${report.clientName}`,
-  ]
-    .filter(Boolean)
-    .join(" · ");
-
   try {
     const response = await fetch(webhookUrl, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        content: `New agent feedback (${header})\n>>> ${truncate(report.message, 1500)}\n-# ${report.id} · workspace ${report.workspaceId}`,
-        // Report text is agent-written: never let it ping anyone.
-        allowed_mentions: { parse: [] },
-      }),
+      body: JSON.stringify(buildDiscordPayload(report, new Date())),
     });
     if (!response.ok) {
       console.error("[Feedback] Discord notification failed:", response.status);
