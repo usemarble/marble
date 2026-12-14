@@ -202,12 +202,10 @@ describe("POST /v1/feedback", () => {
       async (_input: RequestInfo | URL, _init?: RequestInit) =>
         new Response(null, { status: 204 })
     );
-    vi.stubGlobal(
-      "fetch",
-      (input: RequestInfo | URL, init?: RequestInit) =>
-        String(input).startsWith("https://discord.test/")
-          ? discord(input, init)
-          : realFetch(input, init)
+    vi.stubGlobal("fetch", (input: RequestInfo | URL, init?: RequestInit) =>
+      String(input).startsWith("https://discord.test/")
+        ? discord(input, init)
+        : realFetch(input, init)
     );
 
     const f = await fixture({
