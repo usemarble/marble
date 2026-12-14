@@ -156,8 +156,7 @@ export interface FeedbackNotification {
 }
 
 /** A triple backtick in agent text would end the code block early. */
-const escapeCodeBlock = (value: string) =>
-  value.replaceAll("```", "`\u200b``");
+const escapeCodeBlock = (value: string) => value.replaceAll("```", "`\u200b``");
 
 interface EmbedField {
   name: string;
@@ -214,10 +213,7 @@ export function buildDiscordPayload(
   };
 }
 
-async function notifyDiscord(
-  webhookUrl: string,
-  report: FeedbackNotification
-) {
+async function notifyDiscord(webhookUrl: string, report: FeedbackNotification) {
   try {
     const response = await fetch(webhookUrl, {
       method: "POST",
