@@ -14,23 +14,13 @@ import { workspace } from "./workspaces";
  * or a person in the dashboard (`app`).
  */
 export const FEEDBACK_SOURCES = ["mcp", "api", "docs", "app"] as const;
-export const FEEDBACK_KINDS = [
-  "bug",
-  "missing",
-  "confusing",
-  "idea",
-] as const;
+export const FEEDBACK_KINDS = ["bug", "missing", "confusing", "idea"] as const;
 export const FEEDBACK_IMPACTS = [
   "blocked",
   "worked_around",
   "friction",
 ] as const;
-export const FEEDBACK_STATUSES = [
-  "new",
-  "triaged",
-  "done",
-  "ignored",
-] as const;
+export const FEEDBACK_STATUSES = ["new", "triaged", "done", "ignored"] as const;
 
 export type FeedbackSource = (typeof FEEDBACK_SOURCES)[number];
 export type FeedbackKind = (typeof FEEDBACK_KINDS)[number];
@@ -59,10 +49,7 @@ export const feedback = pgTable(
     clientName: text("clientName"),
     clientVersion: text("clientVersion"),
     serverVersion: text("serverVersion"),
-    status: text("status")
-      .$type<FeedbackStatus>()
-      .default("new")
-      .notNull(),
+    status: text("status").$type<FeedbackStatus>().default("new").notNull(),
     resolvedAt: timestamp("resolvedAt", { precision: 3, mode: "date" }),
     createdAt: timestamp("createdAt", { precision: 3, mode: "date" })
       .$defaultFn(() => new Date())
@@ -73,10 +60,7 @@ export const feedback = pgTable(
       table.workspaceId,
       table.createdAt
     ),
-    index("feedback_status_createdAt_idx").on(
-      table.status,
-      table.createdAt
-    ),
+    index("feedback_status_createdAt_idx").on(table.status, table.createdAt),
     foreignKey({
       columns: [table.workspaceId],
       foreignColumns: [workspace.id],
