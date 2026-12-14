@@ -145,12 +145,25 @@ async function checkUsage(
   }
 }
 
+function isFeedbackPath(path: string): boolean {
+  const segments = path.split("/").filter(Boolean);
+  const resource = segments[0] === "v1" ? segments[1] : segments[0];
+  return resource === "feedback";
+}
+
 /**
  * Analytics middleware for API key authenticated routes.
  * Checks usage limits before the request and logs analytics after.
  */
 export const analytics = (): MiddlewareHandler<ApiKeyApp> => {
   return async (c, next) => {
+    // Feedback about Marble isn't content traffic: it neither counts toward
+    // nor is blocked by the workspace's API request limit.
+    if (isFeedbackPath(c.req.path)) {
+      await next();
+      return;
+    }
+
     const method = c.req.method;
     const workspaceId = c.get("workspaceId");
 

@@ -16,7 +16,14 @@ import type { DbClient } from "@/lib/db";
  * Optional values not declared by the config can be added through namespace
  * augmentation here; required bindings belong in cloudflare.config.ts.
  */
-export type Env = Cloudflare.Env;
+export type Env = Cloudflare.Env & {
+  /**
+   * Optional Discord webhook that gets a short ping for each agent feedback
+   * report. Set it with `wrangler secret put`; without it, reports are only
+   * stored.
+   */
+  FEEDBACK_DISCORD_WEBHOOK_URL?: string;
+};
 
 // Context variables set by keyAuthorization middleware
 export interface ApiKeyVariables {

@@ -1,7 +1,9 @@
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import { MCP_SERVER_VERSION } from "@/lib/constants";
 import { getServerInstructions } from "@/lib/instructions";
 import { registerAuthorTools } from "@/tools/authors";
 import { registerCategoryTools } from "@/tools/categories";
+import { registerFeedbackTools } from "@/tools/feedback";
 import { registerFieldTools } from "@/tools/fields";
 import { registerMediaTools } from "@/tools/media";
 import { registerPostTools } from "@/tools/posts";
@@ -11,7 +13,7 @@ export function createServer(apiBaseUrl: string, apiKey: string) {
   const server = new McpServer(
     {
       name: "Marble",
-      version: "1.0.0",
+      version: MCP_SERVER_VERSION,
     },
     {
       instructions: getServerInstructions(),
@@ -24,6 +26,7 @@ export function createServer(apiBaseUrl: string, apiKey: string) {
   registerAuthorTools(server, apiBaseUrl, apiKey);
   registerMediaTools(server, apiBaseUrl, apiKey);
   registerFieldTools(server, apiBaseUrl, apiKey);
+  registerFeedbackTools(server, apiBaseUrl, apiKey);
 
   return server;
 }

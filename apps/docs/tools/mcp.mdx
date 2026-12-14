@@ -248,7 +248,17 @@ Creating, updating, deleting, scheduling, and uploading content require write ac
     | `update_field` | Update a custom field by ID or key. Type and options cannot be changed after values have been saved. | `DESTRUCTIVE` |
     | `delete_field` | Delete a custom field and its saved values. | `DESTRUCTIVE` |
   </Accordion>
+
+  <Accordion title="Feedback">
+    | Tool | Description | Badges |
+    | --- | --- | --- |
+    | `submit_feedback` | Send the Marble team a report about a bug, a missing capability, or a confusing tool or error. Agents ask you before sending. |  |
+  </Accordion>
 </AccordionGroup>
+
+## Feedback
+
+If your agent hits a problem with Marble itself, such as an unexpected error or a tool that doesn't do what its description says, it may offer to send a report with `submit_feedback`. It asks you first. Reports include what the agent tried and the error it got, never your API key or post content. Marble keeps up to 20 reports per workspace per hour, and they don't count toward your API request limit.
 
 ## Scheduling Posts
 

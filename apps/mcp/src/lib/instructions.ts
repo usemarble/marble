@@ -36,6 +36,12 @@ Tools marked destructive in MCP metadata can remove or overwrite data — confir
 
 Updating post content can overwrite existing work. Before large content edits, fetch the current post first and preserve unrelated fields unless the user explicitly asks to replace them.
 
+## Feedback to the Marble team
+
+**submit_feedback** is optional. You may offer it when Marble itself got in the way: an unexpected server error (5xx), a tool that behaved differently from its description, a capability the user needed that Marble lacks, or a doc or error message that misled you. Don't offer it for mistakes you can fix yourself, such as a validation error that names the bad field.
+
+Ask the user before sending, and send only if they agree. Describe the goal, what you tried and what Marble returned. Leave out credentials, personal data and the user's post content. Send one report per problem, not one per failed call.
+
 ## Tool families
 
 Orient by prefix; schemas carry per-tool specifics:
@@ -48,6 +54,7 @@ Orient by prefix; schemas carry per-tool specifics:
 - **get_authors**, **get_author**, **create_author**, **update_author**, **delete_author** — contributors; omit **authors** on **create_post** to fall back to the first workspace author.
 - **get_media**, **get_media_asset**, **upload_media_from_url**, **update_media**, **delete_media** — library assets; reuse stable URLs inside post HTML when applicable.
 - **get_fields**, **get_field**, **create_field**, **update_field**, **delete_field** — custom field definitions; read keys and option values with **get_fields** before writing a post's **fields**.
+- **submit_feedback** — tell the Marble team about a problem with Marble itself. See below.
 
 ## Key patterns before editing content
 
