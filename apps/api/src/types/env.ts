@@ -42,4 +42,3 @@ export interface ApiKeyApp {
   Bindings: Env;
   Variables: ApiKeyVariables;
 }
-
