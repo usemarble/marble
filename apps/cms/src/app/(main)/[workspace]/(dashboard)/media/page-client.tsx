@@ -5,6 +5,7 @@ import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { DashboardBody } from "@/components/layout/wrapper";
 import { MediaDataTable } from "@/components/media/media-data-table";
+import { MediaDropOverlay } from "@/components/media/media-drop-overlay";
 import { PageError } from "@/components/shared/page-error";
 import { useMediaActions } from "@/hooks/use-media-actions";
 import { useWorkspaceId } from "@/hooks/use-workspace-id";
@@ -153,6 +154,7 @@ function PageClient() {
         pageCount={pageCount}
         totalCount={totalCount}
       />
+      <MediaDropOverlay disabled={isUploading} onUpload={handleFileUpload} />
     </DashboardBody>
   );
 }
