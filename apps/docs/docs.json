@@ -206,6 +206,8 @@
               "GET /v1/media",
               "GET /v1/media/{id}",
               "POST /v1/media/upload",
+              "POST /v1/media/upload/initiate",
+              "POST /v1/media/upload/complete",
               "PATCH /v1/media/{id}",
               "DELETE /v1/media/{id}"
             ]
