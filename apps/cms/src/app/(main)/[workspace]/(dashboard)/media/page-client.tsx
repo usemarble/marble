@@ -5,6 +5,7 @@ import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { DashboardBody } from "@/components/layout/wrapper";
 import { MediaDataTable } from "@/components/media/media-data-table";
+import { MediaDropOverlay } from "@/components/media/media-drop-overlay";
 import { PageError } from "@/components/shared/page-error";
 import { useMediaActions } from "@/hooks/use-media-actions";
 import { useWorkspaceId } from "@/hooks/use-workspace-id";
@@ -52,7 +53,7 @@ function PageClient() {
 
   const { handleUploadComplete } = useMediaActions(mediaQueryKey);
 
-  const handleFileUpload = async (files: FileList) => {
+  const handleFileUpload = async (files: File[]) => {
     if (!files?.length) {
       return;
     }
@@ -75,7 +76,7 @@ function PageClient() {
 
     try {
       const errors: Array<{ file: string; error: string }> = [];
-      for (const file of Array.from(files)) {
+      for (const file of files) {
         try {
           await uploadFile({
             file,
@@ -153,6 +154,7 @@ function PageClient() {
         pageCount={pageCount}
         totalCount={totalCount}
       />
+      <MediaDropOverlay disabled={isUploading} onUpload={handleFileUpload} />
     </DashboardBody>
   );
 }

@@ -15,7 +15,7 @@ import { FileUploadInput } from "./file-upload-input";
 interface MediaEmptyStateProps {
   isUploading?: boolean;
   message: string;
-  onUpload?: (files: FileList) => void;
+  onUpload?: (files: File[]) => void;
 }
 
 export function MediaEmptyState({
@@ -61,7 +61,7 @@ interface MediaGalleryProps {
   mediaToDelete: Media[];
   setMediaToDelete: (items: Media[]) => void;
   mediaQueryKey: MediaQueryKey;
-  onUpload?: (files: FileList) => void;
+  onUpload?: (files: File[]) => void;
   isUploading?: boolean;
 }
 

@@ -40,7 +40,7 @@ interface MediaTableToolbarProps {
   disabled?: boolean;
   isUploading: boolean;
   onBulkDelete: () => void;
-  onUpload?: (files: FileList) => void;
+  onUpload?: (files: File[]) => void;
   selectedCount: number;
   table: Table<Media>;
 }

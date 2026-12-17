@@ -49,7 +49,7 @@ export function MediaControls({
   onViewTypeChange,
   disabled = false,
 }: {
-  onUpload: (files: FileList) => void;
+  onUpload: (files: File[]) => void;
   isUploading: boolean;
   selectedItems: Set<string>;
   onSelectAll: () => void;
