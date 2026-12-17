@@ -141,6 +141,29 @@ const rowNames = () =>
     return pending ? `${name} (${pending})` : name;
   });
 
+/**
+ * Node 25 and later define their own `localStorage`, which is undefined
+ * without a storage file and hides happy-dom's, so the page's toolbar can't
+ * read its saved view. Give each test its own in-memory storage.
+ */
+function memoryStorage(): Storage {
+  const items = new Map<string, string>();
+  return {
+    get length() {
+      return items.size;
+    },
+    clear: () => items.clear(),
+    getItem: (key) => items.get(key) ?? null,
+    key: (index) => Array.from(items.keys())[index] ?? null,
+    removeItem: (key) => {
+      items.delete(key);
+    },
+    setItem: (key, value) => {
+      items.set(key, String(value));
+    },
+  };
+}
+
 async function flush() {
   await act(async () => {
     await new Promise((resolve) => setTimeout(resolve, 0));
@@ -170,6 +193,7 @@ async function dispatch(target: EventTarget, event: Event) {
 beforeEach(() => {
   vi.resetAllMocks();
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  vi.stubGlobal("localStorage", memoryStorage());
   library = [];
   state.list.mockImplementation(() => Promise.resolve(listResponse(library)));
   sidebar = document.createElement("aside");
