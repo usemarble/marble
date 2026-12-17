@@ -243,7 +243,7 @@ const initiateMediaUploadRoute = createRoute({
   tags: ["Media"],
   summary: "Start a direct media upload",
   description:
-    "Get a signed URL to PUT a file straight to storage, for files up to 250 MiB. Send the bytes with the returned headers, then call the complete endpoint with the token. The URL expires after 10 minutes. Requires a private API key.",
+    "Get a signed URL to PUT a file straight to storage, for images, audio and video up to 250 MiB. The PUT must send exactly `size` bytes with the returned headers; storage refuses any other length. Then call the complete endpoint with the token. The URL expires after 10 minutes. Documents such as PDFs use the multipart upload endpoint. Requires a private API key.",
   request: {
     body: {
       content: {
@@ -742,6 +742,7 @@ media.openapi(initiateMediaUploadRoute, async (c) => {
         fileType: body.contentType,
         fileSize: body.size,
         name: body.name,
+        bindSize: true,
       }
     );
     return c.json(

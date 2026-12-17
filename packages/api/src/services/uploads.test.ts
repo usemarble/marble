@@ -316,8 +316,18 @@ describe("API uploads", () => {
       apiActor,
       f.ws.id,
       "member",
-      { ...f.input, name: "Hero image" }
+      { ...f.input, name: "Hero image", bindSize: true }
     );
+    const signedHeaders = new URL(upload.url).searchParams.get(
+      "X-Amz-SignedHeaders"
+    );
+    expect(signedHeaders?.split(";")).toEqual(
+      expect.arrayContaining(["content-length", "content-type"])
+    );
+    const dashboardUpload = await f.initiate();
+    expect(
+      new URL(dashboardUpload.url).searchParams.get("X-Amz-SignedHeaders")
+    ).toBe("host");
     f.objects.set(upload.key, {
       size: 17,
       httpMetadata: { contentType: "image/png" },

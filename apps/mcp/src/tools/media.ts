@@ -145,7 +145,7 @@ export function registerMediaTools(
       title: "Create Media Upload",
       annotations: { ...createAnnotations, title: "Create Media Upload" },
       description:
-        "Start uploading a local file to the Marble media library, for files on the user's machine (up to 250 MiB). Returns a signed URL that expires in 10 minutes and a ready curl command. Run the command (or PUT the raw bytes with exactly the returned headers), then call complete_media_upload with the token. Needs a way to send HTTP requests from the machine that has the file, such as a shell. For a file already at a public URL, use upload_media_from_url instead. Requires write access: a private Marble API key or a connection with content:write.",
+        "Start uploading a local image, audio or video file to the Marble media library, for files on the user's machine (up to 250 MiB). Documents such as PDFs are not accepted here. Returns a signed URL that expires in 10 minutes and a curl command (pass filePath to fill in the path, or replace PATH_TO_FILE). The upload must send exactly `size` bytes. Run the command (or PUT the raw bytes with exactly the returned headers), then call complete_media_upload with the token. Needs a way to send HTTP requests from the machine that has the file, such as a shell. For a file already at a public URL, use upload_media_from_url instead. Requires write access: a private Marble API key or a connection with content:write.",
       inputSchema: {
         contentType: z
           .string()

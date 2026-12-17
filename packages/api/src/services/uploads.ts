@@ -305,6 +305,11 @@ export async function initiateUpload(
     fileSize: number;
     fileName?: string;
     name?: string;
+    /**
+     * Signs Content-Length too, so storage refuses a body of any other size.
+     * The public API sets it; dashboard uploads don't yet.
+     */
+    bindSize?: boolean;
   }
 ) {
   if (input.type === "logo" && role !== "owner") {
@@ -335,8 +340,15 @@ export async function initiateUpload(
   });
   const signed = await signer.sign(url.toString(), {
     method: "PUT",
-    headers: { "Content-Type": input.fileType },
-    aws: { signQuery: true },
+    headers: input.bindSize
+      ? {
+          "Content-Type": input.fileType,
+          "Content-Length": String(input.fileSize),
+        }
+      : { "Content-Type": input.fileType },
+    // aws4fetch skips Content-Type and Content-Length unless told to sign
+    // every header.
+    aws: { signQuery: true, ...(input.bindSize ? { allHeaders: true } : {}) },
   });
   const token = await signUploadIntent(ctx.env.BETTER_AUTH_SECRET, {
     userId: actor.id,
@@ -448,12 +460,13 @@ export async function completeUpload(
   }
   const url = `${ctx.env.STORAGE_PUBLIC_URL}/${intent.key}`;
   if (intent.type === "media") {
-    // An advisory transaction lock makes retries safe even before the unique-key migration reaches Neon.
+    // A per-workspace advisory lock makes retries safe and runs the storage
+    // allowance check and insert one at a time for each workspace.
     const outcome = await transact(
       ctx,
       async ({ tx, emitEvent, invalidate }) => {
         await tx.execute(
-          sql`SELECT pg_advisory_xact_lock(hashtextextended(${intent.key}, 0))`
+          sql`SELECT pg_advisory_xact_lock(hashtextextended(${workspaceId}, 0))`
         );
         const [existing] = await tx
           .select(mediaColumns)

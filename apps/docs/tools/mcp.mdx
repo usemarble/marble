@@ -235,7 +235,7 @@ Creating, updating, deleting, scheduling, and uploading content require write ac
     | `get_media` | Get a paginated list of media assets with optional type, search, and sort filters. | `READ-ONLY` |
     | `get_media_asset` | Get a single media asset by ID, including its CDN URL and metadata. | `READ-ONLY` |
     | `upload_media_from_url` | Upload media from a public URL into your Marble workspace. |  |
-    | `create_media_upload` | Start uploading a file from your computer. Returns a signed URL and a ready `curl` command. |  |
+    | `create_media_upload` | Start uploading a file from your computer. Returns a signed URL and a `curl` command, with the file's path filled in when `filePath` is given (otherwise replace `PATH_TO_FILE`). |  |
     | `complete_media_upload` | Finish an upload once the file is sent, and get the new media asset. |  |
     | `update_media` | Update media metadata such as name and alt text. | `DESTRUCTIVE` |
     | `delete_media` | Delete a media asset and its stored file. | `DESTRUCTIVE` |

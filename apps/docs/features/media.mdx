@@ -92,9 +92,10 @@ For small files, `POST /v1/media/upload` takes the file in one request. For
 larger files, upload straight to storage in three steps:
 
 1. Call `POST /v1/media/upload/initiate` with the file's `contentType` and
-   `size` in bytes. The response includes a signed `url`, the `headers` to send
+   exact `size` in bytes. The response includes a signed `url`, the `headers` to send
    and a `token`. The URL expires after 10 minutes.
 2. `PUT` the raw file bytes to the signed URL with exactly those headers.
+   Storage refuses a body whose length differs from `size`.
 3. Call `POST /v1/media/upload/complete` with the `token`, and optionally a
    `name` and `alt`. Marble checks the file and returns the new media asset.
 
@@ -115,6 +116,8 @@ curl -X POST https://api.marblecms.com/v1/media/upload/complete \
 
 These uploads follow the same limits as the dashboard uploader: up to 250 MiB
 per file, 60 uploads per hour for each API key, and your plan's media storage.
+They take images, audio and video. Upload documents such as PDFs with
+`POST /v1/media/upload`, which takes files up to 5 MiB.
 
 <Tip>
   As a rule of thumb, avoid using very large images in your posts. Users with
@@ -139,9 +142,10 @@ inspect a single asset, update metadata, delete assets, and upload media.
 
 - **From a public URL:** `upload_media_from_url` fetches a file up to 5 MiB.
 - **From your computer:** `create_media_upload` returns a signed URL and a
-  ready `curl` command. The agent runs the command, then calls
-  `complete_media_upload`. This works in agents that can run commands on your
-  machine, such as Claude Code, Codex and Cursor, for files up to 250 MiB.
+  `curl` command, filled in with the file's path when the agent passes
+  `filePath`. The agent runs the command, then calls `complete_media_upload`.
+  This works in agents that can run commands on your machine, such as Claude
+  Code, Codex and Cursor, for images, audio and video up to 250 MiB.
 
 <Note>
   Remote MCP servers cannot read files from your computer. Chat apps without a

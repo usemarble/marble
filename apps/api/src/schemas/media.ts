@@ -119,7 +119,8 @@ export const InitiateMediaUploadBodySchema = z
     }),
     size: z.number().int().positive().openapi({
       example: 482_133,
-      description: "File size in bytes. Maximum: 250 MiB.",
+      description:
+        "Exact file size in bytes. The PUT must send this many bytes. Maximum: 250 MiB.",
     }),
     name: z.string().trim().min(1).max(255).optional().openapi({
       example: "Hero image",
