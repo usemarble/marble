@@ -8,7 +8,7 @@ import {
   user,
   workspace,
 } from "@marble/db/schema";
-import { toMediaPayload } from "@marble/events";
+import { toMediaPayload, type WorkspaceEventActorType } from "@marble/events";
 import { getWorkspacePlan, PLAN_LIMITS } from "@marble/utils";
 import { ALLOWED_AUDIO_MIME_TYPES } from "@marble/utils/media";
 import { Ratelimit } from "@upstash/ratelimit";
@@ -34,6 +34,16 @@ export interface UploadIntent {
   mimeType: string;
   size: number;
   expiresAt: number;
+  /** Display name for the media record, set when the upload starts. */
+  name?: string;
+}
+/**
+ * Who is uploading. Dashboard uploads are users; the public API passes an API
+ * key or, for MCP connections, the user who approved the connection.
+ */
+export interface UploadActor {
+  id: string;
+  type?: WorkspaceEventActorType;
 }
 export class UploadError extends Error {
   status: 400 | 403 | 404 | 429 | 500;
@@ -159,7 +169,8 @@ export async function verifyUploadIntent(
     ) ||
     typeof intent.mimeType !== "string" ||
     !Number.isInteger(intent.size) ||
-    typeof intent.expiresAt !== "number"
+    typeof intent.expiresAt !== "number" ||
+    (intent.name !== undefined && typeof intent.name !== "string")
   ) {
     throw new UploadError(400, "Invalid upload intent");
   }
@@ -285,7 +296,7 @@ function objectKey(
 
 export async function initiateUpload(
   ctx: ServiceContext,
-  actor: { id: string },
+  actor: UploadActor,
   workspaceId: string,
   role: string,
   input: {
@@ -293,6 +304,14 @@ export async function initiateUpload(
     fileType: string;
     fileSize: number;
     fileName?: string;
+    name?: string;
+    /**
+     * For public API uploads: signs Content-Length, so storage refuses a body
+     * of any other size, and If-None-Match: *, so the URL can only create the
+     * object and never replace it. Dashboard uploads don't set it yet: the
+     * bucket's CORS would have to allow If-None-Match for browsers.
+     */
+    bindSize?: boolean;
   }
 ) {
   if (input.type === "logo" && role !== "owner") {
@@ -321,10 +340,17 @@ export async function initiateUpload(
     service: "s3",
     region: "auto",
   });
+  const clientHeaders: Record<string, string> = input.bindSize
+    ? { "Content-Type": input.fileType, "If-None-Match": "*" }
+    : { "Content-Type": input.fileType };
   const signed = await signer.sign(url.toString(), {
     method: "PUT",
-    headers: { "Content-Type": input.fileType },
-    aws: { signQuery: true },
+    headers: input.bindSize
+      ? { ...clientHeaders, "Content-Length": String(input.fileSize) }
+      : clientHeaders,
+    // aws4fetch skips Content-Type and Content-Length unless told to sign
+    // every header.
+    aws: { signQuery: true, ...(input.bindSize ? { allHeaders: true } : {}) },
   });
   const token = await signUploadIntent(ctx.env.BETTER_AUTH_SECRET, {
     userId: actor.id,
@@ -334,12 +360,14 @@ export async function initiateUpload(
     mimeType: input.fileType,
     size: input.fileSize,
     expiresAt,
+    ...(input.name ? { name: input.name } : {}),
   });
   return {
     url: signed.url,
     key,
     token,
-    headers: { "Content-Type": input.fileType },
+    headers: clientHeaders,
+    expiresAt,
   };
 }
 
@@ -350,6 +378,7 @@ export interface CompleteInput {
   fileType: string;
   fileSize: number;
   name?: string;
+  alt?: string | null;
   mimeType?: string;
   width?: number;
   height?: number;
@@ -398,7 +427,7 @@ async function trackPolarUpload(
 
 export async function completeUpload(
   ctx: ServiceContext,
-  actor: { id: string },
+  actor: UploadActor,
   workspaceId: string,
   role: string,
   input: CompleteInput
@@ -433,12 +462,13 @@ export async function completeUpload(
   }
   const url = `${ctx.env.STORAGE_PUBLIC_URL}/${intent.key}`;
   if (intent.type === "media") {
-    // An advisory transaction lock makes retries safe even before the unique-key migration reaches Neon.
+    // A per-workspace advisory lock makes retries safe and runs the storage
+    // allowance check and insert one at a time for each workspace.
     const outcome = await transact(
       ctx,
       async ({ tx, emitEvent, invalidate }) => {
         await tx.execute(
-          sql`SELECT pg_advisory_xact_lock(hashtextextended(${intent.key}, 0))`
+          sql`SELECT pg_advisory_xact_lock(hashtextextended(${workspaceId}, 0))`
         );
         const [existing] = await tx
           .select(mediaColumns)
@@ -473,7 +503,12 @@ export async function completeUpload(
           .insert(media)
           .values({
             id: createRecordId(),
-            name: input.name ?? intent.key.split("/").pop() ?? "media",
+            name:
+              input.name ??
+              intent.name ??
+              intent.key.split("/").pop() ??
+              "media",
+            alt: input.alt ?? null,
             url,
             storageKey: intent.key,
             size: intent.size,
@@ -499,10 +534,10 @@ export async function completeUpload(
         await emitEvent({
           type: "media_uploaded",
           workspaceId,
-          source: "dashboard",
+          source: actor.type && actor.type !== "user" ? "api" : "dashboard",
           resourceType: "media",
           resourceId: created.id,
-          actorType: "user",
+          actorType: actor.type ?? "user",
           actorId: actor.id,
           payload: toMediaPayload(created),
         });

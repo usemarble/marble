@@ -82,12 +82,43 @@ You can read and manage media through the public API.
 | --- | --- |
 | `GET /v1/media` | List media assets in your workspace. |
 | `GET /v1/media/:id` | Get one media asset and its metadata. |
-| `POST /v1/media/upload` | Upload a small file directly. Requires a private API key. |
+| `POST /v1/media/upload` | Upload a small file (up to 5 MiB) in one request. Requires a private API key. |
+| `POST /v1/media/upload/initiate` | Get a signed URL to send a file (up to 250 MiB) straight to storage. Requires a private API key. |
+| `POST /v1/media/upload/complete` | Create the media asset once the file is sent to the signed URL. Requires a private API key. |
 | `PATCH /v1/media/:id` | Update media metadata. Requires a private API key. |
 | `DELETE /v1/media/:id` | Delete a media asset and its stored file. Requires a private API key. |
 
-Uploads through the API are intended for small files. For larger uploads, use
-the dashboard uploader.
+For small files, `POST /v1/media/upload` takes the file in one request. For
+larger files, upload straight to storage in three steps:
+
+1. Call `POST /v1/media/upload/initiate` with the file's `contentType` and
+   exact `size` in bytes. The response includes a signed `url`, the `headers` to send
+   and a `token`. The URL expires after 10 minutes.
+2. `PUT` the raw file bytes to the signed URL with exactly those headers.
+   Storage refuses a body whose length differs from `size`, and the URL can
+   only create the file, never replace it.
+3. Call `POST /v1/media/upload/complete` with the `token`, and optionally a
+   `name` and `alt`. Marble checks the file and returns the new media asset.
+
+```bash
+curl -X POST https://api.marblecms.com/v1/media/upload/initiate \
+  -H "Authorization: $MARBLE_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"contentType":"image/png","size":482133,"name":"Hero image"}'
+
+curl --fail -X PUT -H "Content-Type: image/png" -H "If-None-Match: *" \
+  --data-binary @hero.png "$SIGNED_URL"
+
+curl -X POST https://api.marblecms.com/v1/media/upload/complete \
+  -H "Authorization: $MARBLE_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d "{\"token\":\"$TOKEN\",\"alt\":\"Dashboard screenshot\"}"
+```
+
+These uploads follow the same limits as the dashboard uploader: up to 250 MiB
+per file, 60 uploads per hour for each API key, and your plan's media storage.
+They take images, audio and video. Upload documents such as PDFs with
+`POST /v1/media/upload`, which takes files up to 5 MiB.
 
 <Tip>
   As a rule of thumb, avoid using very large images in your posts. Users with
@@ -108,12 +139,19 @@ From the Media Library, you can:
 ## Using media with MCP
 
 Marble's MCP server includes media tools for AI agents. Agents can list media,
-inspect a single asset, update metadata, delete assets, and upload media from a
-public URL.
+inspect a single asset, update metadata, delete assets, and upload media.
+
+- **From a public URL:** `upload_media_from_url` fetches a file up to 5 MiB.
+- **From your computer:** `create_media_upload` returns a signed URL and a
+  `curl` command, filled in with the file's path when the agent passes
+  `filePath`. The agent runs the command, then calls `complete_media_upload`.
+  This works in agents that can run commands on your machine, such as Claude
+  Code, Codex and Cursor, for images, audio and video up to 250 MiB.
 
 <Note>
-  Remote MCP servers cannot read files from your local filesystem directly. To
-  upload through MCP, provide a URL that the server can fetch.
+  Remote MCP servers cannot read files from your computer. Chat apps without a
+  terminal, such as ChatGPT or Claude on the web, can upload only from a public
+  URL for now.
 </Note>
 
 <Note>

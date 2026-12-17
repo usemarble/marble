@@ -5,6 +5,12 @@ import {
   hashQueryParams,
 } from "@marble/api/lib/cache";
 import { transact } from "@marble/api/lib/transaction";
+import {
+  completeUpload,
+  initiateUpload,
+  UploadError,
+  verifyUploadIntent,
+} from "@marble/api/services/uploads";
 import { createRecordId } from "@marble/db/id";
 import { media as mediaTable } from "@marble/db/schema";
 import { toMediaPayload, withChanges } from "@marble/events";
@@ -31,6 +37,9 @@ import {
   ServerErrorSchema,
 } from "@/schemas/common";
 import {
+  CompleteMediaUploadBodySchema,
+  InitiateMediaUploadBodySchema,
+  InitiateMediaUploadResponseSchema,
   MediaListResponseSchema,
   MediaParamsSchema,
   MediaQuerySchema,
@@ -227,6 +236,119 @@ const uploadMediaRoute = createRoute({
     },
   },
 });
+
+const initiateMediaUploadRoute = createRoute({
+  method: "post",
+  path: "/upload/initiate",
+  tags: ["Media"],
+  summary: "Start a direct media upload",
+  description:
+    "Get a signed URL to PUT a file straight to storage, for images, audio and video up to 250 MiB. The PUT must send exactly `size` bytes with the returned headers; storage refuses any other length, and the URL can only create the file, not replace it. Then call the complete endpoint with the token. The URL expires after 10 minutes. Documents such as PDFs use the multipart upload endpoint. Requires a private API key.",
+  request: {
+    body: {
+      content: {
+        "application/json": { schema: InitiateMediaUploadBodySchema },
+      },
+      required: true,
+    },
+  },
+  responses: {
+    201: {
+      content: {
+        "application/json": { schema: InitiateMediaUploadResponseSchema },
+      },
+      description: "Signed upload URL created",
+    },
+    400: {
+      content: { "application/json": { schema: ErrorSchema } },
+      description: "Unsupported file type or size",
+    },
+    403: {
+      content: { "application/json": { schema: ForbiddenSchema } },
+      description: "Public API key used, or media storage limit reached",
+    },
+    429: {
+      content: { "application/json": { schema: ErrorSchema } },
+      description: "Too many uploads",
+    },
+    500: {
+      content: { "application/json": { schema: ServerErrorSchema } },
+      description: "Server error",
+    },
+  },
+});
+
+const completeMediaUploadRoute = createRoute({
+  method: "post",
+  path: "/upload/complete",
+  tags: ["Media"],
+  summary: "Complete a direct media upload",
+  description:
+    "Check the file sent to the signed URL and create the media asset. Safe to retry. Requires a private API key.",
+  request: {
+    body: {
+      content: {
+        "application/json": { schema: CompleteMediaUploadBodySchema },
+      },
+      required: true,
+    },
+  },
+  responses: {
+    201: {
+      content: { "application/json": { schema: MediaResponseSchema } },
+      description: "Media asset created",
+    },
+    400: {
+      content: { "application/json": { schema: ErrorSchema } },
+      description:
+        "Invalid or expired token, or the uploaded file does not match it",
+    },
+    403: {
+      content: { "application/json": { schema: ForbiddenSchema } },
+      description: "Public API key used, or media storage limit reached",
+    },
+    404: {
+      content: { "application/json": { schema: NotFoundSchema } },
+      description: "No file was uploaded to the signed URL",
+    },
+    500: {
+      content: { "application/json": { schema: ServerErrorSchema } },
+      description: "Server error",
+    },
+  },
+});
+
+/** Who the upload belongs to: the API key, or the user behind an MCP connection. */
+function uploadActor(c: Parameters<typeof eventActor>[0], workspaceId: string) {
+  const { actorType, actorId } = eventActor(c);
+  return { id: actorId ?? `workspace:${workspaceId}`, type: actorType };
+}
+
+const uploadErrorTitles = {
+  400: "Invalid upload request",
+  403: "Forbidden",
+  404: "Not found",
+  429: "Too many requests",
+  500: "Failed to upload media",
+} as const;
+
+/** Reads an image's dimensions from the start of the stored object. */
+async function storedImageDimensions(
+  storage: R2Bucket,
+  key: string,
+  mimeType: string
+) {
+  if (!mimeType.startsWith("image/")) {
+    return {};
+  }
+  const object = await storage.get(key, {
+    range: { offset: 0, length: 512 * 1024 },
+  });
+  if (!object) {
+    return {};
+  }
+  return getImageDimensions(await object.arrayBuffer());
+}
 
 media.openapi(listMediaRoute, async (c) => {
   try {
@@ -599,6 +721,123 @@ media.openapi(uploadMediaRoute, async (c) => {
     return c.json(
       {
         error: "Failed to upload media",
+        message: "An unexpected error occurred",
+      },
+      500 as const
+    );
+  }
+});
+
+media.openapi(initiateMediaUploadRoute, async (c) => {
+  try {
+    const workspaceId = requireWorkspaceId(c);
+    const body = c.req.valid("json");
+    const upload = await initiateUpload(
+      serviceContext(c),
+      uploadActor(c, workspaceId),
+      workspaceId,
+      "member",
+      {
+        type: "media",
+        fileType: body.contentType,
+        fileSize: body.size,
+        name: body.name,
+        bindSize: true,
+      }
+    );
+    return c.json(
+      {
+        upload: {
+          url: upload.url,
+          method: "PUT" as const,
+          headers: upload.headers,
+          token: upload.token,
+          expiresAt: new Date(upload.expiresAt).toISOString(),
+        },
+      },
+      201 as const
+    );
+  } catch (error) {
+    if (error instanceof UploadError && error.status !== 404) {
+      return c.json(
+        { error: uploadErrorTitles[error.status], message: error.message },
+        error.status
+      );
+    }
+    console.error("Error starting media upload:", error);
+    return c.json(
+      {
+        error: "Failed to start upload",
+        message: "An unexpected error occurred",
+      },
+      500 as const
+    );
+  }
+});
+
+media.openapi(completeMediaUploadRoute, async (c) => {
+  try {
+    const db = c.get("db");
+    const workspaceId = requireWorkspaceId(c);
+    const body = c.req.valid("json");
+    const intent = await verifyUploadIntent(
+      c.env.BETTER_AUTH_SECRET,
+      body.token
+    );
+    const actor = uploadActor(c, workspaceId);
+    // Check ownership before reading anything from storage.
+    if (
+      intent.type !== "media" ||
+      intent.workspaceId !== workspaceId ||
+      intent.userId !== actor.id
+    ) {
+      throw new UploadError(400, "Invalid upload intent");
+    }
+    const dimensions = await storedImageDimensions(
+      c.env.STORAGE,
+      intent.key,
+      intent.mimeType
+    ).catch(() => ({}));
+    const completed = await completeUpload(
+      serviceContext(c),
+      actor,
+      workspaceId,
+      "member",
+      {
+        token: body.token,
+        type: "media",
+        key: intent.key,
+        fileType: intent.mimeType,
+        fileSize: intent.size,
+        name: body.name,
+        alt: body.alt?.trim() || null,
+        ...dimensions,
+      }
+    );
+    if (!("id" in completed)) {
+      throw new UploadError(500, "Failed to complete upload");
+    }
+    const record = await db.query.media.findFirst({
+      where: and(
+        eq(mediaTable.id, completed.id),
+        eq(mediaTable.workspaceId, workspaceId)
+      ),
+    });
+    if (!record) {
+      throw new UploadError(500, "Failed to complete upload");
+    }
+    return c.json({ media: serializeMedia(record) }, 201 as const);
+  } catch (error) {
+    if (error instanceof UploadError && error.status !== 429) {
+      return c.json(
+        { error: uploadErrorTitles[error.status], message: error.message },
+        error.status
+      );
+    }
+    console.error("Error completing media upload:", error);
+    return c.json(
+      {
+        error: "Failed to complete upload",
         message: "An unexpected error occurred",
       },
       500 as const
