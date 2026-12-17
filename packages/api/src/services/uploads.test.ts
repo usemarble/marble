@@ -303,3 +303,65 @@ describe("dashboard uploads", () => {
     }
   });
 });
+
+describe("API uploads", () => {
+  it("names the media and records an API key as the uploader", async () => {
+    const f = await fixture();
+    const apiActor = {
+      id: `key_${createRecordId()}`,
+      type: "api_key" as const,
+    };
+    const upload = await initiateUpload(
+      f.request.context,
+      apiActor,
+      f.ws.id,
+      "member",
+      { ...f.input, name: "Hero image" }
+    );
+    f.objects.set(upload.key, {
+      size: 17,
+      httpMetadata: { contentType: "image/png" },
+    });
+    await expect(
+      completeUpload(f.request.context, f.actor, f.ws.id, "owner", {
+        type: "media",
+        key: upload.key,
+        token: upload.token,
+        fileType: f.input.fileType,
+        fileSize: f.input.fileSize,
+      })
+    ).rejects.toThrow("Invalid upload intent");
+    const result = await completeUpload(
+      f.request.context,
+      apiActor,
+      f.ws.id,
+      "member",
+      {
+        type: "media",
+        key: upload.key,
+        token: upload.token,
+        fileType: f.input.fileType,
+        fileSize: f.input.fileSize,
+        alt: "A hero",
+      }
+    );
+    if (!("id" in result)) {
+      throw new Error("media completion returned no media record");
+    }
+    await f.request.flush();
+    expect(result.name).toBe("Hero image");
+    expect(result.alt).toBe("A hero");
+    const [event] = await testDb.db
+      .select()
+      .from(workspaceEvent)
+      .where(
+        and(
+          eq(workspaceEvent.workspaceId, f.ws.id),
+          eq(workspaceEvent.type, "media_uploaded")
+        )
+      );
+    expect(event?.actorType).toBe("api_key");
+    expect(event?.actorId).toBe(apiActor.id);
+    expect(event?.source).toBe("api");
+  });
+});

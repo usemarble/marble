@@ -109,3 +109,56 @@ export const UploadMediaBodySchema = z
     alt: z.string().optional().openapi({ example: "Dashboard screenshot" }),
   })
   .openapi("UploadMediaBody");
+
+export const InitiateMediaUploadBodySchema = z
+  .object({
+    contentType: z.string().min(1).openapi({
+      example: "image/png",
+      description:
+        "MIME type of the file. Send the same value as the Content-Type header when you PUT the file.",
+    }),
+    size: z.number().int().positive().openapi({
+      example: 482_133,
+      description: "File size in bytes. Maximum: 250 MiB.",
+    }),
+    name: z.string().trim().min(1).max(255).optional().openapi({
+      example: "Hero image",
+      description: "Display name for the media asset.",
+    }),
+  })
+  .openapi("InitiateMediaUploadBody");
+
+export const InitiateMediaUploadResponseSchema = z
+  .object({
+    upload: z.object({
+      url: z.url().openapi({
+        description:
+          "Signed URL. PUT the raw file bytes here before it expires.",
+      }),
+      method: z.literal("PUT"),
+      headers: z.record(z.string(), z.string()).openapi({
+        example: { "Content-Type": "image/png" },
+        description: "Headers the PUT request must send, exactly as given.",
+      }),
+      token: z.string().openapi({
+        description: "Pass this to the complete endpoint after the PUT.",
+      }),
+      expiresAt: z.iso.datetime().openapi({
+        example: "2026-12-17T10:10:00Z",
+      }),
+    }),
+  })
+  .openapi("InitiateMediaUploadResponse");
+
+export const CompleteMediaUploadBodySchema = z
+  .object({
+    token: z.string().min(1).openapi({
+      description: "The token returned by the initiate endpoint.",
+    }),
+    name: z.string().trim().min(1).max(255).optional().openapi({
+      example: "Hero image",
+      description: "Display name. Overrides the name given at initiation.",
+    }),
+    alt: z.string().optional().openapi({ example: "Dashboard screenshot" }),
+  })
+  .openapi("CompleteMediaUploadBody");

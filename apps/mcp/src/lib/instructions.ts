@@ -52,9 +52,16 @@ Orient by prefix; schemas carry per-tool specifics:
 - **get_categories**, **get_category**, **create_category**, **update_category**, **delete_category** — taxonomy. A category is required on **create_post**.
 - **get_tags**, **get_tag**, **create_tag**, **update_tag**, **delete_tag** — labels; pass tag IDs/slugs on posts when attaching.
 - **get_authors**, **get_author**, **create_author**, **update_author**, **delete_author** — contributors; omit **authors** on **create_post** to fall back to the first workspace author.
-- **get_media**, **get_media_asset**, **upload_media_from_url**, **update_media**, **delete_media** — library assets; reuse stable URLs inside post HTML when applicable.
+- **get_media**, **get_media_asset**, **upload_media_from_url**, **create_media_upload**, **complete_media_upload**, **update_media**, **delete_media** — library assets; reuse stable URLs inside post HTML when applicable. See "Uploading media" below.
 - **get_fields**, **get_field**, **create_field**, **update_field**, **delete_field** — custom field definitions; read keys and option values with **get_fields** before writing a post's **fields**.
 - **submit_feedback** — tell the Marble team about a problem with Marble itself. See below.
+
+## Uploading media
+
+- **File already at a public URL** (up to 5 MiB): call **upload_media_from_url**.
+- **File on the user's machine** (up to 250 MiB), when you can run commands or send HTTP requests there: call **create_media_upload** with the file's **contentType** and exact **size** in bytes (and **filePath** to get a ready command), run the returned **curl** command, then call **complete_media_upload** with **upload.token**. The signed URL expires after 10 minutes, and the PUT must send exactly the returned headers.
+- Prefer these tools over base64 data URLs: base64 in a tool call costs many tokens and bloats the post.
+- Both paths return a media asset. Use its **url** as a post's **coverImage** or in an \`<img src>\` inside post HTML.
 
 ## Key patterns before editing content
 

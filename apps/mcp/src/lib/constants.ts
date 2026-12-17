@@ -88,6 +88,14 @@ export const MCP_TOOL_GROUPS = [
         name: "upload_media_from_url",
         description: "Upload a remote file URL to Marble media.",
       },
+      {
+        name: "create_media_upload",
+        description: "Get a signed URL to upload a local file.",
+      },
+      {
+        name: "complete_media_upload",
+        description: "Finish a local file upload.",
+      },
       { name: "update_media", description: "Update media asset metadata." },
       { name: "delete_media", description: "Delete a media asset by ID." },
     ],
