@@ -42,7 +42,7 @@ interface MediaDataTableProps {
   isUploading?: boolean;
   media: Media[];
   mediaQueryKey: MediaQueryKey;
-  onUpload?: (files: FileList) => void;
+  onUpload?: (files: File[]) => void;
   pageCount: number;
   totalCount: number;
 }

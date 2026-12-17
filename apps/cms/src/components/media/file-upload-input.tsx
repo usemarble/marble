@@ -7,7 +7,7 @@ import { useId, useRef } from "react";
 import { ALLOWED_MIME_TYPES, MAX_MEDIA_FILE_SIZE } from "@/lib/constants";
 
 interface FileUploadInputProps {
-  onUpload?: (files: FileList) => void;
+  onUpload?: (files: File[]) => void;
   isUploading?: boolean;
   accept?: string;
   multiple?: boolean;
@@ -22,6 +22,7 @@ export function FileUploadInput({
   onUpload,
   isUploading: isUploadingProp = false,
   accept = ALLOWED_MIME_TYPES.join(","),
+  multiple = true,
   variant = "default",
   size = "sm",
   className,
@@ -31,22 +32,29 @@ export function FileUploadInput({
   const inputId = useId();
   const inputRef = useRef<HTMLInputElement>(null);
   function handleFileUpload(e: React.ChangeEvent<HTMLInputElement>) {
-    const files = e.target.files;
-    if (!files || files.length === 0) {
+    const selected = Array.from(e.target.files ?? []);
+    // Reset first so picking the same files again still fires onChange.
+    e.target.value = "";
+    if (selected.length === 0) {
       return;
     }
 
-    for (const file of Array.from(files)) {
+    // Skip only the files that are too large, so one oversized file doesn't
+    // block the rest of a multi-file selection.
+    const files: File[] = [];
+    for (const file of selected) {
       if (file.size > maxSize) {
         toast.error(
           `File "${file.name}" exceeds the maximum size of ${maxSize / (1024 * 1024)} MB.`
         );
-        return;
+      } else {
+        files.push(file);
       }
     }
 
-    onUpload?.(files);
-    e.target.value = "";
+    if (files.length > 0) {
+      onUpload?.(files);
+    }
   }
 
   return (
@@ -57,6 +65,7 @@ export function FileUploadInput({
         className="hidden"
         disabled={isUploadingProp}
         id={inputId}
+        multiple={multiple}
         onChange={handleFileUpload}
         ref={inputRef}
         type="file"

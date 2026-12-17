@@ -52,7 +52,7 @@ function PageClient() {
 
   const { handleUploadComplete } = useMediaActions(mediaQueryKey);
 
-  const handleFileUpload = async (files: FileList) => {
+  const handleFileUpload = async (files: File[]) => {
     if (!files?.length) {
       return;
     }
@@ -75,7 +75,7 @@ function PageClient() {
 
     try {
       const errors: Array<{ file: string; error: string }> = [];
-      for (const file of Array.from(files)) {
+      for (const file of files) {
         try {
           await uploadFile({
             file,
