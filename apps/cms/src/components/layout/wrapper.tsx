@@ -2,7 +2,7 @@
 
 import { cn } from "@marble/ui/lib/utils";
 import { motion, useReducedMotion } from "motion/react";
-import type { ReactNode } from "react";
+import type { DragEventHandler, ReactNode } from "react";
 import { PageHeader } from "@/components/layout/page-header";
 
 type DashboardBodySize = "default" | "compact" | "wide";
@@ -13,6 +13,12 @@ interface DashboardBodyProps {
   contentClassName?: string;
   contextView?: ReactNode;
   contextViewClassName?: string;
+  /**
+   * Drawn over the content area below the header, for example a drop target.
+   * The header and sidebar stay uncovered.
+   */
+  contentOverlay?: ReactNode;
+  onContentDragEnter?: DragEventHandler<HTMLElement>;
   flush?: boolean;
   header?: ReactNode;
   showHeader?: boolean;
@@ -37,6 +43,8 @@ export function DashboardBody({
   contentClassName,
   contextView,
   contextViewClassName,
+  contentOverlay,
+  onContentDragEnter,
   flush = false,
   header,
   showHeader = true,
@@ -82,7 +90,14 @@ export function DashboardBody({
   return (
     <div className="flex min-h-full w-full flex-col">
       {showHeader ? (header ?? <PageHeader title={title} />) : null}
-      <section className="flex min-h-[calc(100vh-56px)] w-full flex-1 flex-col gap-4 px-4 py-2 md:px-6 lg:px-8 xl:px-12">
+      {/* biome-ignore lint/a11y/noStaticElementInteractions lint/a11y/noNoninteractiveElementInteractions: drag-enter only opens a drop target for pointer drags; pages keep a button for the same action */}
+      <section
+        className={cn(
+          "flex min-h-[calc(100vh-56px)] w-full flex-1 flex-col gap-4 px-4 py-2 md:px-6 lg:px-8 xl:px-12",
+          contentOverlay !== undefined && "relative"
+        )}
+        onDragEnter={onContentDragEnter}
+      >
         <div className="flex w-full flex-1 flex-col gap-4 lg:flex-row">
           <div
             className={cn(
@@ -113,6 +128,7 @@ export function DashboardBody({
             </aside>
           ) : null}
         </div>
+        {contentOverlay}
       </section>
     </div>
   );

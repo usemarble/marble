@@ -14,6 +14,7 @@ import {
   getCoreRowModel,
   type OnChangeFn,
   type PaginationState,
+  type Row,
   type RowSelectionState,
   type SortingState,
   useReactTable,
@@ -28,6 +29,7 @@ import {
 } from "react";
 import { DataTablePagination } from "@/components/ui/data-table-pagination";
 import { useMediaActions } from "@/hooks/use-media-actions";
+import type { PendingUpload } from "@/lib/media/upload-queue";
 import { useMediaPageFilters } from "@/lib/search-params";
 import type { Media, MediaQueryKey, MediaSort } from "@/types/media";
 import { isMediaSort } from "@/utils/media";
@@ -35,6 +37,7 @@ import { DeleteMediaModal } from "./delete-modal";
 import { getMediaColumns } from "./media-columns";
 import { MediaEmptyState } from "./media-gallery";
 import { MediaTableToolbar } from "./media-table-toolbar";
+import { PendingUploadRow } from "./pending-upload";
 
 interface MediaDataTableProps {
   disabled?: boolean;
@@ -43,9 +46,19 @@ interface MediaDataTableProps {
   media: Media[];
   mediaQueryKey: MediaQueryKey;
   onUpload?: (files: File[]) => void;
+  /** Files still uploading or that failed, shown after `uploadedIds`. */
+  pendingUploads?: PendingUpload[];
+  /** Media in `media` that finished uploading in this session, listed first. */
+  uploadedIds?: ReadonlySet<string>;
+  onDismissUpload?: (id: string) => void;
+  /** Called with the ids of deleted media. */
+  onDeleted?: (ids: string[]) => void;
   pageCount: number;
   totalCount: number;
 }
+
+const NO_UPLOADS: PendingUpload[] = [];
+const NO_IDS: ReadonlySet<string> = new Set();
 
 function sortToSortingState(sort: MediaSort): SortingState {
   const [id, direction] = sort.split("_");
@@ -69,6 +82,10 @@ export function MediaDataTable({
   media,
   mediaQueryKey,
   onUpload,
+  pendingUploads = NO_UPLOADS,
+  uploadedIds = NO_IDS,
+  onDismissUpload,
+  onDeleted,
   pageCount,
   totalCount,
 }: MediaDataTableProps) {
@@ -165,9 +182,10 @@ export function MediaDataTable({
       } else {
         handleBulkDeleteComplete(ids);
       }
+      onDeleted?.(ids);
       setRowSelection({});
     },
-    [handleBulkDeleteComplete, handleDeleteComplete]
+    [handleBulkDeleteComplete, handleDeleteComplete, onDeleted]
   );
 
   const handleBulkDelete = useCallback(() => {
@@ -180,6 +198,52 @@ export function MediaDataTable({
       router.push(`/${params.workspace}/media/${item.id}`);
     },
     [params.workspace, router]
+  );
+
+  const tableRows = table.getRowModel().rows;
+  const visibleColumnIds = table
+    .getVisibleLeafColumns()
+    .map((column) => column.id);
+  // Finished uploads lead the list, so pending files sit right under them and
+  // each one turns into its saved row in place.
+  let leadingUploadedCount = 0;
+  while (
+    leadingUploadedCount < tableRows.length &&
+    uploadedIds.has(tableRows[leadingUploadedCount]?.id ?? "")
+  ) {
+    leadingUploadedCount += 1;
+  }
+
+  const renderRow = (row: Row<Media>) => (
+    <TableRow
+      className="cursor-pointer border-0 bg-background hover:bg-background/80 data-[state=selected]:bg-background"
+      data-state={row.getIsSelected() && "selected"}
+      key={row.id}
+      onClick={(event) => {
+        if (shouldIgnoreRowClick(event)) {
+          return;
+        }
+        openMediaDetail(row.original);
+      }}
+    >
+      {row.getVisibleCells().map((cell) => (
+        <TableCell
+          className={getCellClassName(cell.column.id)}
+          data-no-row-click={
+            cell.column.id === "select" || cell.column.id === "actions"
+              ? true
+              : undefined
+          }
+          key={cell.id}
+          {...(cell.column.id === "actions" && {
+            "data-actions-cell": "true",
+            onClick: (event: MouseEvent) => event.stopPropagation(),
+          })}
+        >
+          {flexRender(cell.column.columnDef.cell, cell.getContext())}
+        </TableCell>
+      ))}
+    </TableRow>
   );
 
   if (!hasAnyMedia) {
@@ -244,43 +308,20 @@ export function MediaDataTable({
                 ))}
               </TableHeader>
               <TableBody>
-                {table.getRowModel().rows.length ? (
-                  table.getRowModel().rows.map((row) => (
-                    <TableRow
-                      className="cursor-pointer border-0 bg-background hover:bg-background/80 data-[state=selected]:bg-background"
-                      data-state={row.getIsSelected() && "selected"}
-                      key={row.id}
-                      onClick={(event) => {
-                        if (shouldIgnoreRowClick(event)) {
-                          return;
-                        }
-                        openMediaDetail(row.original);
-                      }}
-                    >
-                      {row.getVisibleCells().map((cell) => (
-                        <TableCell
-                          className={getCellClassName(cell.column.id)}
-                          data-no-row-click={
-                            cell.column.id === "select" ||
-                            cell.column.id === "actions"
-                              ? true
-                              : undefined
-                          }
-                          key={cell.id}
-                          {...(cell.column.id === "actions" && {
-                            "data-actions-cell": "true",
-                            onClick: (event: MouseEvent) =>
-                              event.stopPropagation(),
-                          })}
-                        >
-                          {flexRender(
-                            cell.column.columnDef.cell,
-                            cell.getContext()
-                          )}
-                        </TableCell>
-                      ))}
-                    </TableRow>
-                  ))
+                {tableRows.length || pendingUploads.length ? (
+                  <>
+                    {tableRows.slice(0, leadingUploadedCount).map(renderRow)}
+                    {pendingUploads.map((upload) => (
+                      <PendingUploadRow
+                        cellClassName={getCellClassName}
+                        columnIds={visibleColumnIds}
+                        key={upload.id}
+                        onDismiss={(id) => onDismissUpload?.(id)}
+                        upload={upload}
+                      />
+                    ))}
+                    {tableRows.slice(leadingUploadedCount).map(renderRow)}
+                  </>
                 ) : (
                   <TableRow className="border-0 bg-background">
                     <TableCell
