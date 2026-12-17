@@ -1,6 +1,7 @@
 "use client";
 
 import { Badge } from "@marble/ui/components/badge";
+import { Button } from "@marble/ui/components/button";
 import { Card, CardContent, CardFooter } from "@marble/ui/components/card";
 import { TableCell, TableRow } from "@marble/ui/components/table";
 import {
@@ -73,27 +74,20 @@ function DismissButton({
   onDismiss: (id: string) => void;
 }) {
   return (
-    <button
+    <Button
       aria-label={`Dismiss ${upload.name}`}
-      className="flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-full outline-none transition-colors hover:bg-surface-foreground/10 focus-visible:ring-[3px] focus-visible:ring-ring/50"
+      className="size-8 shrink-0 p-0"
       onClick={() => onDismiss(upload.id)}
       type="button"
+      variant="ghost"
     >
       <XIcon size={16} />
-    </button>
+    </Button>
   );
 }
 
-/** The one-line note under a pending file's name. */
-function statusNote(upload: PendingUpload) {
-  switch (upload.status) {
-    case "failed":
-      return upload.error ?? "Upload failed.";
-    case "uploading":
-      return "Uploading…";
-    default:
-      return "Waiting to upload";
-  }
+function failureReason(upload: PendingUpload) {
+  return upload.error ?? "Upload failed.";
 }
 
 interface PendingUploadRowProps {
@@ -134,19 +128,15 @@ export function PendingUploadRow({
                     upload={upload}
                   />
                 </div>
-                <div className="flex min-w-0 max-w-72 flex-col gap-1">
+                <div className="flex min-w-0 max-w-48 flex-col gap-1">
                   <p className="truncate font-medium text-xs">{upload.name}</p>
                   <div className="flex min-w-0 items-center gap-2">
                     <PendingUploadStatusBadge status={upload.status} />
-                    <p
-                      className={
-                        failed
-                          ? "truncate text-destructive text-xs"
-                          : "truncate text-muted-foreground text-xs"
-                      }
-                    >
-                      {statusNote(upload)}
-                    </p>
+                    {failed && (
+                      <p className="truncate text-destructive text-xs">
+                        {failureReason(upload)}
+                      </p>
+                    )}
                   </div>
                 </div>
               </div>
@@ -160,9 +150,16 @@ export function PendingUploadRow({
             );
             break;
           case "actions":
-            content = failed ? (
-              <DismissButton onDismiss={onDismiss} upload={upload} />
-            ) : null;
+            // Same right-aligned slot as the media rows' menu button.
+            content = (
+              <div className="flex justify-end">
+                {failed ? (
+                  <DismissButton onDismiss={onDismiss} upload={upload} />
+                ) : (
+                  <span className="size-8" />
+                )}
+              </div>
+            );
             break;
           case "select":
             break;
@@ -220,7 +217,7 @@ export function PendingUploadCard({
                 : "line-clamp-1 text-muted-foreground text-xs"
             }
           >
-            {failed ? statusNote(upload) : formatBytes(upload.size)}
+            {failed ? failureReason(upload) : formatBytes(upload.size)}
           </p>
         </div>
         {failed && <DismissButton onDismiss={onDismiss} upload={upload} />}

@@ -275,6 +275,69 @@ describe("media page drag and drop", () => {
 });
 
 describe("media page live upload rows", () => {
+  it("counts finished uploads in the footer before the library refetches", async () => {
+    const first = deferred<Media>();
+    const second = deferred<Media>();
+    state.uploadFile
+      .mockReturnValueOnce(first.promise)
+      .mockReturnValueOnce(second.promise);
+    await mount();
+
+    await dispatch(contentArea(), fileDrag("dragenter"));
+    await dispatch(
+      overlay() as Element,
+      fileDrag("drop", [image("a.png"), image("b.png")])
+    );
+    expect(host.textContent).toContain("Showing 0 of 0 media items.");
+
+    await act(async () => {
+      first.resolve(media("a"));
+    });
+    expect(host.textContent).toContain("Showing 1 of 1 media item.");
+
+    library = [media("b"), media("a")];
+    await act(async () => {
+      second.resolve(media("b"));
+    });
+    await flush();
+    expect(host.textContent).toContain("Showing 2 of 2 media items.");
+  });
+
+  it("shows only the badge while a file waits or uploads, and lines dismiss up with the menus", async () => {
+    library = [media("old")];
+    const first = deferred<Media>();
+    state.uploadFile.mockReturnValueOnce(first.promise);
+    await mount();
+
+    await dispatch(contentArea(), fileDrag("dragenter"));
+    await dispatch(
+      overlay() as Element,
+      fileDrag("drop", [image("a.png"), image("b.png")])
+    );
+    const [uploading, queued] = Array.from(
+      host.querySelectorAll<HTMLElement>("[data-testid='pending-upload-row']")
+    );
+    expect(uploading?.querySelector("td:nth-child(2)")?.textContent).toBe(
+      "a.pngUploading"
+    );
+    expect(queued?.querySelector("td:nth-child(2)")?.textContent).toBe(
+      "b.pngQueued"
+    );
+
+    state.uploadFile.mockRejectedValueOnce(new Error("Too large."));
+    await act(async () => {
+      first.reject(new Error("Input validation failed"));
+    });
+    const failed = host.querySelector<HTMLElement>(
+      "[data-testid='pending-upload-row'][data-status='failed']"
+    );
+    const actionsCell = failed?.querySelector("td:last-child");
+    expect(actionsCell?.firstElementChild?.className).toContain("justify-end");
+    expect(
+      actionsCell?.querySelector("[aria-label='Dismiss a.png']")
+    ).not.toBeNull();
+  });
+
   it("shows queued rows at once and swaps each for its saved item in place", async () => {
     library = [media("old")];
     const first = deferred<Media>();

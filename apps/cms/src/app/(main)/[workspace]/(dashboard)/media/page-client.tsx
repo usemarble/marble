@@ -91,7 +91,11 @@ function PageClient() {
   const hasAnyMedia =
     (data?.hasAnyMedia ?? (queriedMedia?.length ?? 0) > 0) || hasUploads;
   const pageCount = data?.pageCount ?? 1;
-  const totalCount = data?.totalCount ?? mediaItems.length;
+  // Finished uploads the query hasn't returned yet are shown, so count them in
+  // the total too, or the footer reads "Showing 1 of 0" until the refetch.
+  const queriedCount = queriedMedia?.length ?? 0;
+  const totalCount =
+    (data?.totalCount ?? queriedCount) + (mediaItems.length - queriedCount);
 
   const activeUpload = uploads.pending.find(
     (item) => item.status === "uploading"
