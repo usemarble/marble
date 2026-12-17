@@ -306,8 +306,10 @@ export async function initiateUpload(
     fileName?: string;
     name?: string;
     /**
-     * Signs Content-Length too, so storage refuses a body of any other size.
-     * The public API sets it; dashboard uploads don't yet.
+     * For public API uploads: signs Content-Length, so storage refuses a body
+     * of any other size, and If-None-Match: *, so the URL can only create the
+     * object and never replace it. Dashboard uploads don't set it yet: the
+     * bucket's CORS would have to allow If-None-Match for browsers.
      */
     bindSize?: boolean;
   }
@@ -338,14 +340,14 @@ export async function initiateUpload(
     service: "s3",
     region: "auto",
   });
+  const clientHeaders: Record<string, string> = input.bindSize
+    ? { "Content-Type": input.fileType, "If-None-Match": "*" }
+    : { "Content-Type": input.fileType };
   const signed = await signer.sign(url.toString(), {
     method: "PUT",
     headers: input.bindSize
-      ? {
-          "Content-Type": input.fileType,
-          "Content-Length": String(input.fileSize),
-        }
-      : { "Content-Type": input.fileType },
+      ? { ...clientHeaders, "Content-Length": String(input.fileSize) }
+      : clientHeaders,
     // aws4fetch skips Content-Type and Content-Length unless told to sign
     // every header.
     aws: { signQuery: true, ...(input.bindSize ? { allHeaders: true } : {}) },
@@ -364,7 +366,7 @@ export async function initiateUpload(
     url: signed.url,
     key,
     token,
-    headers: { "Content-Type": input.fileType },
+    headers: clientHeaders,
     expiresAt,
   };
 }

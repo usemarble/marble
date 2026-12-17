@@ -322,8 +322,16 @@ describe("API uploads", () => {
       "X-Amz-SignedHeaders"
     );
     expect(signedHeaders?.split(";")).toEqual(
-      expect.arrayContaining(["content-length", "content-type"])
+      expect.arrayContaining([
+        "content-length",
+        "content-type",
+        "if-none-match",
+      ])
     );
+    expect(upload.headers).toEqual({
+      "Content-Type": "image/png",
+      "If-None-Match": "*",
+    });
     const dashboardUpload = await f.initiate();
     expect(
       new URL(dashboardUpload.url).searchParams.get("X-Amz-SignedHeaders")

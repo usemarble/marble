@@ -243,7 +243,7 @@ const initiateMediaUploadRoute = createRoute({
   tags: ["Media"],
   summary: "Start a direct media upload",
   description:
-    "Get a signed URL to PUT a file straight to storage, for images, audio and video up to 250 MiB. The PUT must send exactly `size` bytes with the returned headers; storage refuses any other length. Then call the complete endpoint with the token. The URL expires after 10 minutes. Documents such as PDFs use the multipart upload endpoint. Requires a private API key.",
+    "Get a signed URL to PUT a file straight to storage, for images, audio and video up to 250 MiB. The PUT must send exactly `size` bytes with the returned headers; storage refuses any other length, and the URL can only create the file, not replace it. Then call the complete endpoint with the token. The URL expires after 10 minutes. Documents such as PDFs use the multipart upload endpoint. Requires a private API key.",
   request: {
     body: {
       content: {
@@ -784,7 +784,13 @@ media.openapi(completeMediaUploadRoute, async (c) => {
       c.env.BETTER_AUTH_SECRET,
       body.token
     );
-    if (intent.type !== "media") {
+    const actor = uploadActor(c, workspaceId);
+    // Check ownership before reading anything from storage.
+    if (
+      intent.type !== "media" ||
+      intent.workspaceId !== workspaceId ||
+      intent.userId !== actor.id
+    ) {
       throw new UploadError(400, "Invalid upload intent");
     }
     const dimensions = await storedImageDimensions(
@@ -794,7 +800,7 @@ media.openapi(completeMediaUploadRoute, async (c) => {
     ).catch(() => ({}));
     const completed = await completeUpload(
       serviceContext(c),
-      uploadActor(c, workspaceId),
+      actor,
       workspaceId,
       "member",
       {

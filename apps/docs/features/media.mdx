@@ -95,7 +95,8 @@ larger files, upload straight to storage in three steps:
    exact `size` in bytes. The response includes a signed `url`, the `headers` to send
    and a `token`. The URL expires after 10 minutes.
 2. `PUT` the raw file bytes to the signed URL with exactly those headers.
-   Storage refuses a body whose length differs from `size`.
+   Storage refuses a body whose length differs from `size`, and the URL can
+   only create the file, never replace it.
 3. Call `POST /v1/media/upload/complete` with the `token`, and optionally a
    `name` and `alt`. Marble checks the file and returns the new media asset.
 
@@ -105,7 +106,7 @@ curl -X POST https://api.marblecms.com/v1/media/upload/initiate \
   -H "Content-Type: application/json" \
   -d '{"contentType":"image/png","size":482133,"name":"Hero image"}'
 
-curl --fail -X PUT -H "Content-Type: image/png" \
+curl --fail -X PUT -H "Content-Type: image/png" -H "If-None-Match: *" \
   --data-binary @hero.png "$SIGNED_URL"
 
 curl -X POST https://api.marblecms.com/v1/media/upload/complete \
