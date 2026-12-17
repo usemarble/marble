@@ -8,9 +8,11 @@ import { AnimatePresence, motion } from "motion/react";
 import { DeleteMediaModal } from "@/components/media/delete-modal";
 import { MediaCard } from "@/components/media/media-card";
 import { useMediaActions } from "@/hooks/use-media-actions";
+import type { PendingUpload } from "@/lib/media/upload-queue";
 import type { Media, MediaQueryKey, MediaType } from "@/types/media";
 import { getEmptyStateMessage } from "@/utils/media";
 import { FileUploadInput } from "./file-upload-input";
+import { PendingUploadCard } from "./pending-upload";
 
 interface MediaEmptyStateProps {
   isUploading?: boolean;
@@ -63,7 +65,15 @@ interface MediaGalleryProps {
   mediaQueryKey: MediaQueryKey;
   onUpload?: (files: File[]) => void;
   isUploading?: boolean;
+  /** Files still uploading or that failed, shown after `uploadedIds`. */
+  pendingUploads?: PendingUpload[];
+  /** Media in `media` that finished uploading in this session, listed first. */
+  uploadedIds?: ReadonlySet<string>;
+  onDismissUpload?: (id: string) => void;
 }
+
+const NO_UPLOADS: PendingUpload[] = [];
+const NO_IDS: ReadonlySet<string> = new Set();
 
 export function MediaGallery({
   media,
@@ -82,6 +92,9 @@ export function MediaGallery({
   mediaQueryKey,
   onUpload,
   isUploading = false,
+  pendingUploads = NO_UPLOADS,
+  uploadedIds = NO_IDS,
+  onDismissUpload,
 }: MediaGalleryProps) {
   const { handleDeleteComplete, handleBulkDeleteComplete } =
     useMediaActions(mediaQueryKey);
@@ -123,7 +136,40 @@ export function MediaGallery({
     setShowDeleteModal(true);
   };
 
-  const isRefetching = isFetching && !isFetchingNextPage && media.length > 0;
+  const isRefetching =
+    isFetching &&
+    !isFetchingNextPage &&
+    media.length > 0 &&
+    pendingUploads.length === 0;
+
+  // Finished uploads lead the list, so pending cards sit right under them and
+  // each one turns into its saved card in place.
+  let leadingUploadedCount = 0;
+  while (
+    leadingUploadedCount < media.length &&
+    uploadedIds.has(media[leadingUploadedCount]?.id ?? "")
+  ) {
+    leadingUploadedCount += 1;
+  }
+
+  const renderMediaItem = (item: Media) => (
+    <motion.li
+      animate="visible"
+      exit="exit"
+      initial="hidden"
+      key={item.id}
+      layout
+      layoutId={item.id}
+      variants={itemVariants}
+    >
+      <MediaCard
+        isSelected={selectedItems.has(item.id)}
+        media={item}
+        onDelete={() => handleDeleteSingle(item)}
+        onSelect={() => handleSelectItem(item.id)}
+      />
+    </motion.li>
+  );
 
   const renderSkeletonCard = (index: number, keyPrefix: string) => (
     <li className="space-y-2.5 rounded-[20px]" key={`${keyPrefix}-${index}`}>
@@ -147,7 +193,9 @@ export function MediaGallery({
               renderSkeletonCard(index, "refetch-skeleton")
             )}
           </ul>
-        ) : media.length === 0 && !hasAnyMedia ? (
+        ) : media.length === 0 &&
+          pendingUploads.length === 0 &&
+          !hasAnyMedia ? (
           <div className="grid h-full place-content-center">
             <MediaEmptyState
               isUploading={isUploading}
@@ -155,7 +203,7 @@ export function MediaGallery({
               onUpload={onUpload}
             />
           </div>
-        ) : media.length === 0 ? (
+        ) : media.length === 0 && pendingUploads.length === 0 ? (
           <motion.div
             animate={{ opacity: 1 }}
             className="py-8 text-center"
@@ -174,24 +222,23 @@ export function MediaGallery({
             variants={containerVariants}
           >
             <AnimatePresence mode="popLayout">
-              {media.map((item) => (
+              {media.slice(0, leadingUploadedCount).map(renderMediaItem)}
+              {pendingUploads.map((upload) => (
                 <motion.li
                   animate="visible"
                   exit="exit"
                   initial="hidden"
-                  key={item.id}
+                  key={upload.id}
                   layout
-                  layoutId={item.id}
                   variants={itemVariants}
                 >
-                  <MediaCard
-                    isSelected={selectedItems.has(item.id)}
-                    media={item}
-                    onDelete={() => handleDeleteSingle(item)}
-                    onSelect={() => handleSelectItem(item.id)}
+                  <PendingUploadCard
+                    onDismiss={(id) => onDismissUpload?.(id)}
+                    upload={upload}
                   />
                 </motion.li>
               ))}
+              {media.slice(leadingUploadedCount).map(renderMediaItem)}
               {isFetchingNextPage &&
                 Array.from({ length: 10 }).map((_, index) =>
                   renderSkeletonCard(index, "pagination-skeleton")
