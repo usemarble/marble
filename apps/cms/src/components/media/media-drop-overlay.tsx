@@ -45,7 +45,7 @@ function MediaDropOverlay({ onDrop, onLeave }: MediaDropOverlayProps) {
   return (
     <div
       aria-hidden="true"
-      className="absolute inset-0 z-40 rounded-[20px] border-2 border-primary border-dashed bg-background/90 backdrop-blur-sm [&_*]:pointer-events-none"
+      className="absolute inset-0 z-40 [&_*]:pointer-events-none"
       data-testid="media-drop-overlay"
       onDragLeave={onLeave}
       onDragOver={(event) => {
@@ -57,8 +57,10 @@ function MediaDropOverlay({ onDrop, onLeave }: MediaDropOverlayProps) {
         onDrop(acceptedFiles(event.dataTransfer.files));
       }}
     >
-      {/* Kept in view while the library scrolls under the header. */}
-      <div className="sticky top-12 flex h-[calc(100svh-3rem)] max-h-full flex-col items-center justify-center gap-3">
+      {/* The outer layer spans the whole content area and only takes the drag.
+          The visible zone is pinned under the 3rem header and sized to the
+          window, so on a long list its border stays on screen. */}
+      <div className="sticky top-12 flex h-[calc(100svh-3rem)] max-h-full flex-col items-center justify-center gap-3 rounded-[20px] border-2 border-primary border-dashed bg-background/90 backdrop-blur-sm">
         <span className="flex size-11 items-center justify-center rounded-xl bg-primary text-primary-foreground">
           <UploadIcon className="size-5" />
         </span>
