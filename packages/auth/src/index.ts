@@ -58,6 +58,7 @@ import {
   validateWorkspaceTimezone,
 } from "./hooks";
 import {
+  asPublicClientTokenRequest,
   fetchClientMetadataResource,
   GRANTS_CLAIM,
   indexAuthorizationCode,
@@ -309,18 +310,36 @@ export function createAuth({ db, env }: { db: DbClient; env: AuthEnv }) {
           return;
         }
 
-        if (
-          ctx.path === "/oauth2/token" &&
-          getBodyString(ctx.body, "grant_type") === "authorization_code"
-        ) {
-          const code = getBodyString(ctx.body, "code");
-          if (code && (await isRevokedAuthorizationCode(redis, code))) {
+        if (ctx.path === "/oauth2/token") {
+          const tokenRequest = await asPublicClientTokenRequest(
+            db,
+            ctx.request,
+            ctx.body
+          );
+          if (tokenRequest.kind === "client_id_mismatch") {
             throw new APIError("BAD_REQUEST", {
-              error: "invalid_grant",
-              error_description: "This authorization was revoked.",
+              error: "invalid_client",
+              error_description:
+                "client_id does not match the client assertion.",
             });
           }
-          return;
+          if (getBodyString(ctx.body, "grant_type") === "authorization_code") {
+            const code = getBodyString(ctx.body, "code");
+            if (code && (await isRevokedAuthorizationCode(redis, code))) {
+              throw new APIError("BAD_REQUEST", {
+                error: "invalid_grant",
+                error_description: "This authorization was revoked.",
+              });
+            }
+          }
+          return tokenRequest.kind === "public"
+            ? {
+                context: {
+                  body: tokenRequest.body,
+                  request: tokenRequest.request,
+                },
+              }
+            : undefined;
         }
 
         if (ctx.path === "/oauth2/consent") {

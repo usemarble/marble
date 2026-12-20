@@ -3,7 +3,7 @@ import { member, oauthConsent, workspace } from "@marble/db/schema";
 import { createTestDatabase, type TestDatabase } from "@marble/db/testing";
 import { Redis } from "@upstash/redis";
 import { eq } from "drizzle-orm";
-import { decodeJwt } from "jose";
+import { decodeJwt, exportJWK, generateKeyPair } from "jose";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { createAuth } from "./index";
 import {
@@ -330,47 +330,6 @@ describe("MCP OAuth", () => {
     expect(claims.aud).toBe(env.MCP_RESOURCE_URL);
   });
 
-  it("connects a metadata-document client that declares private_key_jwt but also offers none", async () => {
-    // Shaped like ChatGPT's client.json, which exchanges codes without
-    // client authentication.
-    const clientId = `https://client.example/${createRecordId()}/client.json`;
-    const document = {
-      client_id: clientId,
-      client_name: "Private key client",
-      redirect_uris: [REDIRECT_URI],
-      token_endpoint_auth_method: "private_key_jwt",
-      token_endpoint_auth_methods_supported: ["none", "private_key_jwt"],
-      token_endpoint_auth_signing_alg: "RS256",
-      jwks_uri: "https://client.example/jwks.json",
-      grant_types: ["authorization_code", "refresh_token"],
-      response_types: ["code"],
-    };
-    const realFetch = globalThis.fetch;
-    const fetchSpy = vi
-      .spyOn(globalThis, "fetch")
-      .mockImplementation((input, init) =>
-        String(input instanceof Request ? input.url : input) === clientId
-          ? Promise.resolve(Response.json(document))
-          : realFetch(input, init)
-      );
-    try {
-      const user = await signUp("cimd");
-      const tokens = await connect({
-        user,
-        clientId,
-        workspaceId: user.workspaceId,
-        scope: "content:read offline_access",
-      });
-      expect(tokens.scope).toBe("content:read offline_access");
-      expect(await verify(tokens.access_token)).toMatchObject({
-        ok: true,
-        actor: { clientId, workspaceId: user.workspaceId },
-      });
-    } finally {
-      fetchSpy.mockRestore();
-    }
-  });
-
   it("rejects a token for another audience or issuer", async () => {
     const user = await signUp("audience");
     const clientId = await registerClient();
@@ -641,5 +600,196 @@ describe("MCP OAuth", () => {
         scope: "content:read",
       })
     ).rejects.toThrow();
+  });
+});
+
+describe("metadata-document clients that offer none and private_key_jwt", () => {
+  // Shaped like ChatGPT's client.json documents. Its OpenAI dashboard client
+  // exchanges codes without client authentication; its plugin client signs
+  // them with private_key_jwt.
+  const JWKS_URI = "https://client.example/jwks.json";
+  const ASSERTION_TYPE =
+    "urn:ietf:params:oauth:client-assertion-type:jwt-bearer";
+  const served = new Map<string, unknown>();
+  let restoreFetch: () => void;
+
+  beforeAll(async () => {
+    // A real key the test assertions are not signed with.
+    const { publicKey } = await generateKeyPair("RS256", { extractable: true });
+    served.set(JWKS_URI, {
+      keys: [{ ...(await exportJWK(publicKey)), kid: "test", alg: "RS256" }],
+    });
+    const realFetch = globalThis.fetch;
+    const spy = vi
+      .spyOn(globalThis, "fetch")
+      .mockImplementation((input, init) => {
+        const document = served.get(
+          input instanceof Request ? input.url : String(input)
+        );
+        return document
+          ? Promise.resolve(Response.json(document))
+          : realFetch(input, init);
+      });
+    restoreFetch = () => spy.mockRestore();
+  });
+
+  afterAll(() => restoreFetch());
+
+  function newClient(authMethods = ["none", "private_key_jwt"]) {
+    const clientId = `https://client.example/${createRecordId()}/client.json`;
+    served.set(clientId, {
+      client_id: clientId,
+      client_name: "Private key client",
+      redirect_uris: [REDIRECT_URI],
+      token_endpoint_auth_method: "private_key_jwt",
+      token_endpoint_auth_methods_supported: authMethods,
+      token_endpoint_auth_signing_alg: "RS256",
+      jwks_uri: JWKS_URI,
+      grant_types: ["authorization_code", "refresh_token"],
+      response_types: ["code"],
+    });
+    return clientId;
+  }
+
+  /** Not signed by any real key: only a public client gets past it. */
+  function clientAssertion(subject: string) {
+    const encode = (part: object) =>
+      btoa(JSON.stringify(part))
+        .replace(/\+/g, "-")
+        .replace(/\//g, "_")
+        .replace(/=+$/, "");
+    const now = Math.floor(Date.now() / 1000);
+    return [
+      encode({ alg: "RS256", typ: "JWT", kid: "test" }),
+      encode({
+        iss: subject,
+        sub: subject,
+        aud: `${AUTH}/oauth2/token`,
+        iat: now,
+        exp: now + 300,
+        jti: createRecordId(),
+      }),
+      "c2ln",
+    ].join(".");
+  }
+
+  function token(params: Record<string, string>) {
+    return call("/oauth2/token", {
+      method: "POST",
+      headers: { "content-type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams(params),
+    });
+  }
+
+  async function signedCodeExchange(clientId: string, assertion: string) {
+    const user = await signUp("cimd-jwt");
+    const { code, verifier } = await authorizeCode({
+      user,
+      clientId,
+      workspaceId: user.workspaceId,
+      scope: "content:read offline_access",
+    });
+    return {
+      user,
+      params: {
+        grant_type: "authorization_code",
+        code,
+        redirect_uri: REDIRECT_URI,
+        code_verifier: verifier,
+        client_assertion_type: ASSERTION_TYPE,
+        client_assertion: assertion,
+      },
+    };
+  }
+
+  it("connects the dashboard style, which sends no client assertion", async () => {
+    const clientId = newClient();
+    const user = await signUp("cimd-none");
+    const tokens = await connect({
+      user,
+      clientId,
+      workspaceId: user.workspaceId,
+      scope: "content:read offline_access",
+    });
+
+    expect(tokens.scope).toBe("content:read offline_access");
+    expect(await verify(tokens.access_token)).toMatchObject({
+      ok: true,
+      actor: { clientId, workspaceId: user.workspaceId },
+    });
+  });
+
+  it("connects and refreshes the plugin style, which signs with private_key_jwt", async () => {
+    const clientId = newClient();
+    const { user, params } = await signedCodeExchange(
+      clientId,
+      clientAssertion(clientId)
+    );
+
+    const exchanged = await token({ ...params, client_id: clientId });
+    expect(exchanged.status).toBe(200);
+    const tokens = (await exchanged.json()) as {
+      access_token: string;
+      refresh_token: string;
+    };
+    expect(await verify(tokens.access_token)).toMatchObject({
+      ok: true,
+      actor: { clientId, workspaceId: user.workspaceId },
+    });
+
+    const refreshed = await token({
+      grant_type: "refresh_token",
+      refresh_token: tokens.refresh_token,
+      client_id: clientId,
+      client_assertion_type: ASSERTION_TYPE,
+      client_assertion: clientAssertion(clientId),
+    });
+    expect(refreshed.status).toBe(200);
+  });
+
+  it("takes client_id from the assertion when the body has none", async () => {
+    const clientId = newClient();
+    const { user, params } = await signedCodeExchange(
+      clientId,
+      clientAssertion(clientId)
+    );
+
+    const exchanged = await token(params);
+    expect(exchanged.status).toBe(200);
+    const tokens = (await exchanged.json()) as { access_token: string };
+    expect(await verify(tokens.access_token)).toMatchObject({
+      ok: true,
+      actor: { clientId, workspaceId: user.workspaceId },
+    });
+  });
+
+  it("refuses a client_id that differs from the assertion's subject", async () => {
+    const clientId = newClient();
+    const { params } = await signedCodeExchange(
+      clientId,
+      clientAssertion(newClient())
+    );
+
+    const exchanged = await token({ ...params, client_id: clientId });
+    expect(exchanged.status).toBe(400);
+    expect(await exchanged.json()).toMatchObject({
+      error: "invalid_client",
+      error_description: "client_id does not match the client assertion.",
+    });
+  });
+
+  it("still verifies the assertion of a client that only offers private_key_jwt", async () => {
+    const clientId = newClient(["private_key_jwt"]);
+    const { params } = await signedCodeExchange(
+      clientId,
+      clientAssertion(clientId)
+    );
+
+    const exchanged = await token({ ...params, client_id: clientId });
+    expect(exchanged.status).toBe(401);
+    expect(await exchanged.json()).toMatchObject({
+      error: "invalid_client",
+      error_description: "client assertion signature verification failed",
+    });
   });
 });

@@ -2,12 +2,14 @@ import type { DbClient } from "@marble/db";
 import {
   jwks,
   oauthAccessToken,
+  oauthClient,
   oauthConsent,
   oauthRefreshToken,
 } from "@marble/db/schema";
 import type { Redis } from "@upstash/redis";
 import { and, eq } from "drizzle-orm";
 import {
+  decodeJwt,
   decodeProtectedHeader,
   importJWK,
   type JWTPayload,
@@ -445,4 +447,92 @@ function asPublicClientIfOffered(body: Uint8Array<ArrayBuffer>) {
     // Not JSON: the plugin rejects it.
   }
   return body;
+}
+
+export type TokenRequestClient =
+  | { kind: "unchanged" }
+  | {
+      kind: "public";
+      body: Record<string, unknown>;
+      request: Request | undefined;
+    }
+  | { kind: "client_id_mismatch" };
+
+const ASSERTION_FIELDS = ["client_assertion", "client_assertion_type"];
+
+/**
+ * The other half of `asPublicClientIfOffered`. ChatGPT's plugin client offers
+ * `none` too, so it is registered as public, but it signs its token requests
+ * with `private_key_jwt`. For a metadata-document client registered as public
+ * the assertion adds nothing PKCE doesn't already require, so the request is
+ * passed on as the public exchange the client is registered for.
+ */
+export async function asPublicClientTokenRequest(
+  db: DbClient,
+  request: Request | undefined,
+  body: unknown
+): Promise<TokenRequestClient> {
+  if (!(body && typeof body === "object")) {
+    return { kind: "unchanged" };
+  }
+  const fields = body as Record<string, unknown>;
+  const assertion = fields.client_assertion;
+  if (typeof assertion !== "string" || !assertion) {
+    return { kind: "unchanged" };
+  }
+
+  let subject: string | undefined;
+  try {
+    subject = decodeJwt(assertion).sub;
+  } catch {
+    // Malformed: Better Auth rejects it.
+  }
+  const bodyClientId =
+    typeof fields.client_id === "string" && fields.client_id
+      ? fields.client_id
+      : undefined;
+  if (bodyClientId && subject && bodyClientId !== subject) {
+    return { kind: "client_id_mismatch" };
+  }
+  const clientId = bodyClientId ?? subject;
+  if (!clientId?.startsWith("https://")) {
+    return { kind: "unchanged" };
+  }
+
+  const client = await db.query.oauthClient.findFirst({
+    where: eq(oauthClient.clientId, clientId),
+    columns: { tokenEndpointAuthMethod: true },
+  });
+  if (client?.tokenEndpointAuthMethod !== "none") {
+    return { kind: "unchanged" };
+  }
+
+  // Better Auth merges a hook's body into the original, so a removed field
+  // would come back; oauth-provider treats an empty one as absent. It also
+  // re-reads the raw form, so the request is rebuilt without the assertion.
+  return {
+    kind: "public",
+    body: {
+      ...fields,
+      client_id: clientId,
+      client_assertion: "",
+      client_assertion_type: "",
+    },
+    request: request && (await withoutAssertion(request, clientId)),
+  };
+}
+
+async function withoutAssertion(request: Request, clientId: string) {
+  const form = new URLSearchParams(await request.clone().text());
+  for (const field of ASSERTION_FIELDS) {
+    form.delete(field);
+  }
+  form.set("client_id", clientId);
+  const headers = new Headers(request.headers);
+  headers.delete("content-length");
+  return new Request(request.url, {
+    method: request.method,
+    headers,
+    body: form,
+  });
 }
