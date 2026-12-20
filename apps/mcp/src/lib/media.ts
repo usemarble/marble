@@ -35,10 +35,20 @@ export async function fetchRemoteMedia(url: string) {
   const remoteUrl = new URL(url);
   assertAllowedRemoteUrl(remoteUrl);
 
+  // Workers only accept "follow" or "manual" here: "error" throws on every
+  // request. Use "manual" and refuse redirects ourselves, so a redirect can't
+  // send the fetch past assertAllowedRemoteUrl.
   const response = await fetch(remoteUrl, {
-    redirect: "error",
+    redirect: "manual",
     signal: AbortSignal.timeout(REMOTE_MEDIA_FETCH_TIMEOUT_MS),
   });
+
+  if (response.status >= 300 && response.status < 400) {
+    await response.body?.cancel();
+    throw new Error(
+      "Media URL redirects to another address. Use the final image URL."
+    );
+  }
 
   if (!response.ok) {
     throw new Error(`Failed to fetch media URL: ${response.status}`);
