@@ -1,7 +1,8 @@
 import { z } from "zod";
 
 // Every tool states all three hints. Marble tools only touch the caller's own
-// workspace, so they are closed-world, except fetching a remote URL for media.
+// workspace, so they are closed-world, except fetching a remote URL for media
+// and writing posts, which can publish to the workspace's live site.
 
 export const readOnlyAnnotations = {
   readOnlyHint: true,
@@ -21,6 +22,20 @@ export const destructiveAnnotations = {
   readOnlyHint: false,
   destructiveHint: true,
   openWorldHint: false,
+} as const;
+
+/** create_post can publish straight to the workspace's live site. */
+export const publishAnnotations = {
+  readOnlyHint: false,
+  destructiveHint: false,
+  openWorldHint: true,
+} as const;
+
+/** update_post overwrites a post and can change what the live site shows. */
+export const destructivePublishAnnotations = {
+  readOnlyHint: false,
+  destructiveHint: true,
+  openWorldHint: true,
 } as const;
 
 /** upload_media_from_url fetches an arbitrary public URL. */

@@ -3,10 +3,11 @@ import { z } from "zod";
 import { deleteJsonApi, readJsonApi, writeJsonApi } from "@/lib/api";
 import { toolResult } from "@/lib/mcp";
 import {
-  createAnnotations,
   destructiveAnnotations,
+  destructivePublishAnnotations,
   identifierInput,
   paginationInput,
+  publishAnnotations,
   readOnlyAnnotations,
 } from "./shared";
 
@@ -225,7 +226,7 @@ export function registerPostTools(
     "create_post",
     {
       title: "Create Post",
-      annotations: { ...createAnnotations, title: "Create Post" },
+      annotations: { ...publishAnnotations, title: "Create Post" },
       description:
         "Create a new post. Requires write access: a private Marble API key or a connection with content:write. Category is required. If authors are omitted, the first workspace author is used. To schedule, send status scheduled and a publishedAt with no offset, which means workspace time. If the user names a zone, send Z or that zone's offset for the date. Then repeat the returned publishedAt to the user and say it is in UTC.",
       inputSchema: {
@@ -244,7 +245,7 @@ export function registerPostTools(
       title: "Update Post",
       description:
         "Update an existing post by ID or slug. All fields are optional - only provided fields are updated. Requires write access: a private Marble API key or a connection with content:write. To schedule, send status scheduled and a publishedAt with no offset, which means workspace time. If the user names a zone, send Z or that zone's offset for the date. Then repeat the returned publishedAt to the user and say it is in UTC.",
-      annotations: { ...destructiveAnnotations, title: "Update Post" },
+      annotations: { ...destructivePublishAnnotations, title: "Update Post" },
       inputSchema: {
         ...identifierInput,
         body: z.object(updatePostBody),
