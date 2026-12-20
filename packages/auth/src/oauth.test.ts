@@ -4,7 +4,7 @@ import { createTestDatabase, type TestDatabase } from "@marble/db/testing";
 import { Redis } from "@upstash/redis";
 import { eq } from "drizzle-orm";
 import { decodeJwt } from "jose";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { createAuth } from "./index";
 import {
   fetchClientMetadataResource,
@@ -328,6 +328,47 @@ describe("MCP OAuth", () => {
     );
     expect(claims[WORKSPACE_CLAIM]).toBe(user.workspaceId);
     expect(claims.aud).toBe(env.MCP_RESOURCE_URL);
+  });
+
+  it("connects a metadata-document client that declares private_key_jwt but also offers none", async () => {
+    // Shaped like ChatGPT's client.json, which exchanges codes without
+    // client authentication.
+    const clientId = `https://client.example/${createRecordId()}/client.json`;
+    const document = {
+      client_id: clientId,
+      client_name: "Private key client",
+      redirect_uris: [REDIRECT_URI],
+      token_endpoint_auth_method: "private_key_jwt",
+      token_endpoint_auth_methods_supported: ["none", "private_key_jwt"],
+      token_endpoint_auth_signing_alg: "RS256",
+      jwks_uri: "https://client.example/jwks.json",
+      grant_types: ["authorization_code", "refresh_token"],
+      response_types: ["code"],
+    };
+    const realFetch = globalThis.fetch;
+    const fetchSpy = vi
+      .spyOn(globalThis, "fetch")
+      .mockImplementation((input, init) =>
+        String(input instanceof Request ? input.url : input) === clientId
+          ? Promise.resolve(Response.json(document))
+          : realFetch(input, init)
+      );
+    try {
+      const user = await signUp("cimd");
+      const tokens = await connect({
+        user,
+        clientId,
+        workspaceId: user.workspaceId,
+        scope: "content:read offline_access",
+      });
+      expect(tokens.scope).toBe("content:read offline_access");
+      expect(await verify(tokens.access_token)).toMatchObject({
+        ok: true,
+        actor: { clientId, workspaceId: user.workspaceId },
+      });
+    } finally {
+      fetchSpy.mockRestore();
+    }
   });
 
   it("rejects a token for another audience or issuer", async () => {

@@ -416,8 +416,33 @@ export async function fetchClientMetadataResource(
     throw new TypeError("Client metadata document is too large");
   }
   const body = await readLimited(response, CIMD_MAX_BYTES);
-  return new Response(body, {
+  const headers = new Headers(response.headers);
+  headers.delete("content-length");
+  return new Response(response.ok ? asPublicClientIfOffered(body) : body, {
     status: response.status,
-    headers: response.headers,
+    headers,
   });
+}
+
+/**
+ * ChatGPT's document declares `private_key_jwt` but also lists `none` in
+ * `token_endpoint_auth_methods_supported`, and it exchanges codes without
+ * client authentication. The CIMD plugin registers only the declared method,
+ * so register a client that offers `none` as the public client it acts as.
+ */
+function asPublicClientIfOffered(body: Uint8Array<ArrayBuffer>) {
+  try {
+    const doc = JSON.parse(new TextDecoder().decode(body));
+    if (
+      doc.token_endpoint_auth_method !== "none" &&
+      Array.isArray(doc.token_endpoint_auth_methods_supported) &&
+      doc.token_endpoint_auth_methods_supported.includes("none")
+    ) {
+      doc.token_endpoint_auth_method = "none";
+      return new TextEncoder().encode(JSON.stringify(doc));
+    }
+  } catch {
+    // Not JSON: the plugin rejects it.
+  }
+  return body;
 }
