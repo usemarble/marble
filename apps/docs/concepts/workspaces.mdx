@@ -76,7 +76,9 @@ Downgrades never remove existing members. If a workspace drops to a plan with fe
 
 ### Usage alerts
 
-Marble tracks each workspace's monthly API request and webhook event usage against its plan limits. When a workspace crosses 75%, 90%, or 100% of a limit, Marble emails the workspace's owner and admins.
+Marble tracks each workspace's monthly API request and webhook event usage against its plan limits. Free workspaces stop at the limit. Hobby workspaces keep working for another 10% of the limit, and Pro workspaces for another 20%, so a busy month doesn't take your site down before you can act. After that, API requests return `429 Too Many Requests` and webhook deliveries pause until the limit resets. Marble doesn't deliver webhook events that happen while deliveries are paused.
+
+Marble emails the workspace's owner and admins when usage reaches 75% and 90% of a limit, when it reaches the limit, and when the extra 10% or 20% runs out.
 
 The email names the exact date the limit resets in UTC. On plans below the top tier it links to the pricing page so an owner can upgrade immediately. On the top plan there's nowhere to upgrade to, so the email asks you to reply and the Marble team will raise your limit manually.
 
