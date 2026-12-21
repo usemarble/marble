@@ -1,7 +1,7 @@
 import { ongoingSubscriptionFilter } from "@marble/auth/subscription";
+import { getWorkspacePlan } from "@marble/billing";
 import type { DbClient } from "@marble/db";
 import { invitation, member, subscription, workspace } from "@marble/db/schema";
-import { getWorkspacePlan } from "@marble/utils";
 import { and, asc, count, desc, eq, gt, inArray, or } from "drizzle-orm";
 
 /** Candidates for paid access; billing existence is checked separately below. */

@@ -18,6 +18,7 @@
   },
   "dependencies": {
     "@marble/auth": "workspace:*",
+    "@marble/billing": "workspace:*",
     "@marble/db": "workspace:*",
     "@marble/events": "workspace:*",
     "@marble/parser": "workspace:*",

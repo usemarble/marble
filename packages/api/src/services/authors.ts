@@ -1,3 +1,4 @@
+import { getWorkspacePlan, PLAN_LIMITS } from "@marble/billing";
 import { createRecordId } from "@marble/db/id";
 import {
   authorSocial,
@@ -5,7 +6,6 @@ import {
   subscription,
 } from "@marble/db/schema";
 import { toAuthorPayload, withChanges } from "@marble/events";
-import { getWorkspacePlan, PLAN_LIMITS } from "@marble/utils";
 import { and, asc, count, desc, eq, gt, ne, or } from "drizzle-orm";
 import type { ServiceContext } from "../context";
 import { authorSchema } from "../lib/author-validation";

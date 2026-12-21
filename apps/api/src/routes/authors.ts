@@ -5,6 +5,7 @@ import {
   hashQueryParams,
 } from "@marble/api/lib/cache";
 import { transact } from "@marble/api/lib/transaction";
+import { getWorkspacePlan, PLAN_LIMITS } from "@marble/billing";
 import { createRecordId } from "@marble/db/id";
 import {
   authorSocial,
@@ -14,7 +15,6 @@ import {
   subscription,
 } from "@marble/db/schema";
 import { toAuthorPayload, withChanges } from "@marble/events";
-import { getWorkspacePlan, PLAN_LIMITS } from "@marble/utils";
 import {
   and,
   asc,

@@ -1,6 +1,6 @@
 import type { Session } from "@marble/auth";
+import { canPerformAction } from "@marble/billing";
 import { workspace } from "@marble/db/schema";
-import { canPerformAction } from "@marble/utils";
 import { Ratelimit } from "@upstash/ratelimit";
 import { Redis } from "@upstash/redis";
 import { eq } from "drizzle-orm";

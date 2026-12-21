@@ -2,6 +2,7 @@
 
 import { ArrowDown01Icon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
+import { getWorkspacePlan } from "@marble/billing";
 import {
   Avatar,
   AvatarFallback,
@@ -26,7 +27,6 @@ import {
 } from "@marble/ui/components/sidebar";
 import { Skeleton } from "@marble/ui/components/skeleton";
 import { cn } from "@marble/ui/lib/utils";
-import { getWorkspacePlan } from "@marble/utils";
 import { CheckIcon, PlusIcon } from "@phosphor-icons/react";
 import { useState } from "react";
 import type { Workspace } from "@/types/workspace";

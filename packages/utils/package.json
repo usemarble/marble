@@ -13,6 +13,7 @@
   },
   "dependencies": {
     "@date-fns/tz": "^1.5.0",
+    "@marble/billing": "workspace:*",
     "nanoid": "^5.1.16",
     "sanitize-html": "^2.18.2",
     "shiki": "^3.23.0",

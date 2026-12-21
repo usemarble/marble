@@ -1,6 +1,6 @@
+import { canPerformAction, getWorkspacePlan } from "@marble/billing";
 import { createRecordId } from "@marble/db/id";
 import { post, shareLink, subscription } from "@marble/db/schema";
-import { canPerformAction, getWorkspacePlan } from "@marble/utils";
 import { and, desc, eq, gt, or } from "drizzle-orm";
 import { nanoid } from "nanoid";
 import type { ServiceContext } from "../context";

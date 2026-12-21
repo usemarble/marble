@@ -1,4 +1,5 @@
 import { createPolarSdkClient } from "@marble/auth/polar";
+import { getWorkspacePlan, PLAN_LIMITS } from "@marble/billing";
 import { createRecordId } from "@marble/db/id";
 import {
   media,
@@ -9,7 +10,6 @@ import {
   workspace,
 } from "@marble/db/schema";
 import { toMediaPayload, type WorkspaceEventActorType } from "@marble/events";
-import { getWorkspacePlan, PLAN_LIMITS } from "@marble/utils";
 import { ALLOWED_AUDIO_MIME_TYPES } from "@marble/utils/media";
 import { Ratelimit } from "@upstash/ratelimit";
 import { Redis } from "@upstash/redis/cloudflare";

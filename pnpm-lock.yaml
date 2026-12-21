@@ -221,6 +221,9 @@ importers:
       '@marble/auth':
         specifier: workspace:*
         version: link:../../packages/auth
+      '@marble/billing':
+        specifier: workspace:*
+        version: link:../../packages/billing
       '@marble/db':
         specifier: workspace:*
         version: link:../../packages/db
@@ -315,6 +318,9 @@ importers:
       '@marble/auth':
         specifier: workspace:*
         version: link:../../packages/auth
+      '@marble/billing':
+        specifier: workspace:*
+        version: link:../../packages/billing
       '@marble/editor':
         specifier: workspace:*
         version: link:../../packages/editor
@@ -478,6 +484,9 @@ importers:
       '@marble/api':
         specifier: workspace:*
         version: link:../../packages/api
+      '@marble/billing':
+        specifier: workspace:*
+        version: link:../../packages/billing
       '@marble/db':
         specifier: workspace:*
         version: link:../../packages/db
@@ -631,6 +640,9 @@ importers:
       '@marble/auth':
         specifier: workspace:*
         version: link:../auth
+      '@marble/billing':
+        specifier: workspace:*
+        version: link:../billing
       '@marble/db':
         specifier: workspace:*
         version: link:../db
@@ -704,6 +716,9 @@ importers:
       '@databuddy/sdk':
         specifier: ^3.5.3
         version: 3.5.3(react@19.3.1)
+      '@marble/billing':
+        specifier: workspace:*
+        version: link:../billing
       '@marble/db':
         specifier: workspace:*
         version: link:../db
@@ -750,6 +765,18 @@ importers:
       react:
         specifier: 19.3.1
         version: 19.3.1
+      typescript:
+        specifier: ^5.9.3
+        version: 5.9.3
+      vitest:
+        specifier: ^4.1.12
+        version: 4.1.12(@opentelemetry/api@1.10.0)(@types/node@22.20.5)(happy-dom@21.0.4)(vite@8.3.8(@types/node@22.20.5)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
+
+  packages/billing:
+    devDependencies:
+      '@marble/tsconfig':
+        specifier: workspace:*
+        version: link:../tsconfig
       typescript:
         specifier: ^5.9.3
         version: 5.9.3
@@ -1168,6 +1195,9 @@ importers:
       '@date-fns/tz':
         specifier: ^1.5.0
         version: 1.5.0
+      '@marble/billing':
+        specifier: workspace:*
+        version: link:../billing
       nanoid:
         specifier: ^5.1.16
         version: 5.1.16

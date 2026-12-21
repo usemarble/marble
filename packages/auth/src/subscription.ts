@@ -1,6 +1,6 @@
+import { getWorkspacePlan, PLAN_LIMITS, type PlanType } from "@marble/billing";
 import type { DbClient } from "@marble/db";
 import { invitation, member, subscription } from "@marble/db/schema";
-import { getWorkspacePlan, PLAN_LIMITS, type PlanType } from "@marble/utils";
 import { APIError } from "better-auth/api";
 import { and, count, desc, eq, gt, inArray, isNull, or } from "drizzle-orm";
 

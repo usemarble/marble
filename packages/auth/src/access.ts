@@ -1,6 +1,6 @@
+import type { PlanType } from "@marble/billing";
 import type { DbClient } from "@marble/db";
 import { member } from "@marble/db/schema";
-import type { PlanType } from "@marble/utils";
 import type { Redis } from "@upstash/redis";
 import { and, eq } from "drizzle-orm";
 import { getWorkspacePlanType } from "./subscription";

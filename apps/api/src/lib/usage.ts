@@ -1,4 +1,11 @@
 import {
+  getWorkspacePlan,
+  hasHigherPlan,
+  isSubscriptionActive,
+  PLAN_LIMITS,
+  type PlanType,
+} from "@marble/billing";
+import {
   member,
   subscription,
   usageEvent,
@@ -7,13 +14,6 @@ import {
   workspaceNotificationPreferences,
 } from "@marble/db/schema";
 import { sendUsageLimitEmail } from "@marble/email";
-import {
-  getWorkspacePlan,
-  hasHigherPlan,
-  isSubscriptionActive,
-  PLAN_LIMITS,
-  type PlanType,
-} from "@marble/utils";
 import { Redis } from "@upstash/redis/cloudflare";
 import {
   and,

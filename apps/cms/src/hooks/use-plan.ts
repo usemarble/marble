@@ -7,7 +7,7 @@ import {
   isOverLimit,
   type PlanLimits,
   type PlanType,
-} from "@marble/utils";
+} from "@marble/billing";
 import { useQuery } from "@tanstack/react-query";
 import { useMemo } from "react";
 import { useWorkspaceId } from "@/hooks/use-workspace-id";
