@@ -53,7 +53,11 @@ beforeEach(() => {
 
 const DAY = 24 * 60 * 60 * 1000;
 
-async function fixture(plan: "free" | "hobby", used: number) {
+async function fixture(
+  plan: "free" | "hobby",
+  used: number,
+  { redis = true } = {}
+) {
   const workspaceId = createRecordId();
   const userId = createRecordId();
   const email = `${userId}@test.invalid`;
@@ -99,15 +103,16 @@ async function fixture(plan: "free" | "hobby", used: number) {
   const env = {
     APP_URL: "http://localhost:3000",
     REDIS_URL: "http://localhost:8079",
-    REDIS_TOKEN: "justusemarble",
+    // A rejected token fails every Redis call at once, like an outage.
+    REDIS_TOKEN: redis ? "justusemarble" : "rejected",
     RESEND_API_KEY: "test-key",
     EVENT_QUEUE: { send: vi.fn(async () => undefined) },
     TASK_QUEUE: { send: vi.fn(async () => undefined) },
   };
 
-  async function request() {
+  async function request(path = "/v1/posts") {
     const response = await app.request(
-      "http://localhost/v1/posts",
+      `http://localhost${path}`,
       {
         headers: {
           "cf-connecting-ip": workspaceId,
@@ -159,6 +164,32 @@ describe("monthly API request limits", () => {
         limitAmount: 25_000,
         blockedAt: 27_500,
       })
+    );
+  });
+
+  it("sends the paused email even when the request that crosses it fails", async () => {
+    const f = await fixture("hobby", 27_499);
+
+    expect([await f.request("/v1/posts/missing"), await f.request()]).toEqual([
+      404, 429,
+    ]);
+    expect(mocks.sendUsageLimitEmail).toHaveBeenCalledExactlyOnceWith(
+      expect.anything(),
+      expect.objectContaining({ usageAmount: 27_500, blockedAt: 27_500 })
+    );
+  });
+
+  it("sends each email once a period when Redis is unavailable", async () => {
+    // Failed requests aren't counted, so both of these cross the same line.
+    const f = await fixture("hobby", 27_499, { redis: false });
+
+    expect([
+      await f.request("/v1/posts/missing"),
+      await f.request("/v1/posts/missing"),
+    ]).toEqual([404, 404]);
+    expect(mocks.sendUsageLimitEmail).toHaveBeenCalledExactlyOnceWith(
+      expect.anything(),
+      expect.objectContaining({ usageAmount: 27_500, blockedAt: 27_500 })
     );
   });
 
