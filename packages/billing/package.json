@@ -13,13 +13,17 @@
   },
   "devDependencies": {
     "@marble/tsconfig": "workspace:*",
+    "@types/node": "^22.20.5",
+    "@types/pg": "^8.23.1",
+    "pg": "^8.23.1",
+    "tsx": "4.23.15",
     "typescript": "^5.9.3",
-    "vitest": "^4.1.12",
-    "@types/node": "^22.20.5"
+    "vitest": "^4.1.12"
   },
   "scripts": {
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
-    "lint": "biome check ."
+    "lint": "biome check .",
+    "limits:set": "tsx scripts/limits.ts"
   }
 }
