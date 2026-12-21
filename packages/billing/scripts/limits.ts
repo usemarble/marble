@@ -1,13 +1,15 @@
 /**
- * Show, raise or lower one workspace's limits.
+ * Show or raise one workspace's limits.
  *
  *   pnpm limits:set <slug-or-id>
  *   pnpm limits:set <slug-or-id> --max-api-requests 100000 --reason "…" [--expires 2027-03-01]
  *   pnpm limits:set <slug-or-id> --max-members plan --reason "…"
  *   pnpm limits:set <slug-or-id> --clear
  *
- * With no flags it only prints. A limit set to `plan` goes back to the plan's
- * value; `--clear` drops the whole override. Connects with DIRECT_URL or
+ * With no flags it only prints. An override only ever raises a limit: the
+ * workspace gets the higher of its plan's and the override's, so a deal never
+ * holds back an upgrade. A limit set to `plan` goes back to the plan's value;
+ * `--clear` drops the whole override. Connects with DIRECT_URL or
  * DATABASE_URL, and clears the cached limits when REDIS_URL and REDIS_TOKEN
  * are set (otherwise the change applies within a minute). Both can live in
  * packages/billing/.env.

@@ -8,7 +8,7 @@ import {
 } from "./plans";
 
 /**
- * A deal with one workspace: each set limit replaces the plan's, a null keeps
+ * A deal with one workspace: each set limit raises the plan's, a null keeps
  * it. Shaped like a `workspace_limit_override` row, so the row passes as is.
  */
 export type LimitOverride = Partial<Record<LimitKey, number | null>> & {
@@ -28,8 +28,10 @@ export interface WorkspaceLimits {
 }
 
 /**
- * The plan's limits with a live override on top. An expired override is
- * ignored here rather than deleted, so a lapsed deal needs no cleanup job.
+ * The plan's limits with a live override on top. An override only ever
+ * raises a limit, so upgrading never leaves a workspace below its new plan
+ * and an upgrade prompt is always honest. An expired override is ignored
+ * here rather than deleted, so a lapsed deal needs no cleanup job.
  */
 export function resolveLimits(
   plan: PlanType,
@@ -45,7 +47,7 @@ export function resolveLimits(
   for (const key of LIMIT_KEYS) {
     const value = override[key];
     if (value !== null && value !== undefined) {
-      limits[key] = value;
+      limits[key] = Math.max(base[key], value);
     }
   }
   return limits;

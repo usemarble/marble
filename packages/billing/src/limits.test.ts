@@ -22,13 +22,12 @@ describe("resolveLimits", () => {
     expect(limits.features.aiAssistant).toBe(true);
   });
 
-  it("can lower a limit below the plan's", () => {
-    const limits = resolveLimits(
-      "hobby",
-      { maxMembers: 2, expiresAt: null },
-      NOW
-    );
-    expect(limits.maxMembers).toBe(2);
+  it("never lowers a limit below the plan's", () => {
+    const override = { maxApiRequests: 20_000, expiresAt: null };
+
+    expect(resolveLimits("free", override, NOW).maxApiRequests).toBe(20_000);
+    // The same deal after an upgrade to Pro: the plan's 50k wins.
+    expect(resolveLimits("pro", override, NOW).maxApiRequests).toBe(50_000);
   });
 
   it("applies an override until it expires", () => {
