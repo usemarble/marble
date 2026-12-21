@@ -33,7 +33,8 @@ function parseLimit(flag: string, value: string): number | null {
   if (value === "plan") {
     return null;
   }
-  const limit = Number(value);
+  // Number("") is 0: an empty shell variable must not become a zero cap.
+  const limit = value.trim() === "" ? Number.NaN : Number(value);
   if (!(Number.isSafeInteger(limit) && limit >= 0)) {
     fail(`--${flag} takes a whole number of at least 0, or "plan"`);
   }
@@ -106,12 +107,22 @@ async function main(target: string, connectionString: string) {
   const db = drizzle({ client: pool, schema });
 
   try {
-    const found = await db.query.workspace.findFirst({
+    // Slugs and ids are each unique, but a slug may equal another
+    // workspace's id; never guess which one was meant.
+    const matches = await db.query.workspace.findMany({
       where: or(eq(workspace.slug, target), eq(workspace.id, target)),
       columns: { id: true, name: true, slug: true },
     });
+    const [found] = matches;
     if (!found) {
       fail(`no workspace has the slug or id "${target}"`);
+    }
+    if (matches.length > 1) {
+      fail(
+        `"${target}" is one workspace's id and another's slug (${matches
+          .map((match) => `${match.name}: ${match.id}`)
+          .join(", ")}); fix the slug before setting limits`
+      );
     }
     console.log(
       `${found.name} (${found.slug}, ${found.id}) on ${new URL(connectionString).host}`
@@ -142,19 +153,23 @@ async function main(target: string, connectionString: string) {
     }
 
     if (values.clear || isUpdate) {
-      if (process.env.REDIS_URL && process.env.REDIS_TOKEN) {
-        await clearWorkspaceLimits(
-          new Redis({
-            url: process.env.REDIS_URL,
-            token: process.env.REDIS_TOKEN,
-          }),
-          found.id
-        );
-      } else {
-        console.log(
-          "REDIS_URL and REDIS_TOKEN are not set: cached limits apply for up to a minute."
-        );
-      }
+      const cleared =
+        process.env.REDIS_URL && process.env.REDIS_TOKEN
+          ? await clearWorkspaceLimits(
+              new Redis({
+                url: process.env.REDIS_URL,
+                token: process.env.REDIS_TOKEN,
+              }),
+              found.id
+            )
+          : false;
+      // A request that read the old row just before the clear can cache it
+      // again, so even a clear only promises the change within a minute.
+      console.log(
+        cleared
+          ? "Cleared the cached limits: checks use these from the next request, at most a minute later."
+          : "Cached limits were not cleared (no REDIS_URL/REDIS_TOKEN, or Redis failed): checks use these within a minute."
+      );
     }
 
     const override = await db.query.workspaceLimitOverride.findFirst({
