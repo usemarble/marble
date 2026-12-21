@@ -1,7 +1,7 @@
 import { relations } from "drizzle-orm";
 import { apiKey } from "./api-keys";
 import { account, session, user, verification } from "./auth";
-import { subscription } from "./billing";
+import { subscription, workspaceLimitOverride } from "./billing";
 import { post, postToAuthor, postToTag, shareLink } from "./content";
 import { exportJob, importItem, importJob } from "./data-transfer";
 import { field, fieldOption, fieldValue } from "./fields";
@@ -54,7 +54,8 @@ export const postRelations = relations(post, ({ one, many }) => ({
   authors: many(postToAuthor),
 }));
 
-export const workspaceRelations = relations(workspace, ({ many }) => ({
+export const workspaceRelations = relations(workspace, ({ many, one }) => ({
+  limitOverride: one(workspaceLimitOverride),
   shareLinks: many(shareLink),
   usageEvents: many(usageEvent),
   apiKeys: many(apiKey),
@@ -78,6 +79,16 @@ export const workspaceRelations = relations(workspace, ({ many }) => ({
   members: many(member),
   authors: many(author),
 }));
+
+export const workspaceLimitOverrideRelations = relations(
+  workspaceLimitOverride,
+  ({ one }) => ({
+    workspace: one(workspace, {
+      fields: [workspaceLimitOverride.workspaceId],
+      references: [workspace.id],
+    }),
+  })
+);
 
 export const usageEventRelations = relations(usageEvent, ({ one }) => ({
   workspace: one(workspace, {

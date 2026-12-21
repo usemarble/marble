@@ -1,11 +1,17 @@
 export type PlanType = "free" | "hobby" | "pro";
 
-export interface PlanLimits {
-  maxAuthors: number;
-  maxMembers: number;
-  maxMediaStorage: number;
-  maxApiRequests: number;
-  maxWebhookEvents: number;
+/** The numeric limits a workspace can be given more (or less) of than its plan. */
+export const LIMIT_KEYS = [
+  "maxAuthors",
+  "maxMembers",
+  "maxMediaStorage",
+  "maxApiRequests",
+  "maxWebhookEvents",
+] as const;
+
+export type LimitKey = (typeof LIMIT_KEYS)[number];
+
+export interface PlanLimits extends Record<LimitKey, number> {
   features: {
     inviteMembers: boolean;
     shareDrafts: boolean;

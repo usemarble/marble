@@ -1,6 +1,8 @@
 import { createId } from "@paralleldrive/cuid2";
+import { sql } from "drizzle-orm";
 import {
   boolean,
+  check,
   foreignKey,
   index,
   integer,
@@ -84,6 +86,47 @@ export const subscription = pgTable(
       columns: [table.workspaceId],
       foreignColumns: [workspace.id],
       name: "subscription_workspaceId_fkey",
+    })
+      .onUpdate("cascade")
+      .onDelete("cascade"),
+  ]
+);
+
+/**
+ * Limits agreed with one workspace that differ from its plan. Only workspaces
+ * with a deal have a row, and a null limit column keeps the plan's number. The
+ * limit columns share their names with the plan limits in @marble/billing.
+ */
+export const workspaceLimitOverride = pgTable(
+  "workspace_limit_override",
+  {
+    workspaceId: text("workspaceId").primaryKey().notNull(),
+    maxApiRequests: integer("maxApiRequests"),
+    maxWebhookEvents: integer("maxWebhookEvents"),
+    maxMediaStorage: integer("maxMediaStorage"),
+    maxMembers: integer("maxMembers"),
+    maxAuthors: integer("maxAuthors"),
+    /** Why the workspace has this deal, for whoever finds the row later. */
+    reason: text("reason").notNull(),
+    /** The deal stops applying at this instant. Null keeps it indefinitely. */
+    expiresAt: timestamp("expiresAt", { precision: 3, mode: "date" }),
+    createdAt: timestamp("createdAt", { precision: 3, mode: "date" })
+      .$defaultFn(() => new Date())
+      .notNull(),
+    updatedAt: timestamp("updatedAt", { precision: 3, mode: "date" })
+      .$defaultFn(() => new Date())
+      .$onUpdateFn(() => new Date())
+      .notNull(),
+  },
+  (table) => [
+    check(
+      "workspace_limit_override_limits_check",
+      sql`coalesce(${table.maxApiRequests}, 0) >= 0 and coalesce(${table.maxWebhookEvents}, 0) >= 0 and coalesce(${table.maxMediaStorage}, 0) >= 0 and coalesce(${table.maxMembers}, 0) >= 0 and coalesce(${table.maxAuthors}, 0) >= 0`
+    ),
+    foreignKey({
+      columns: [table.workspaceId],
+      foreignColumns: [workspace.id],
+      name: "workspace_limit_override_workspaceId_fkey",
     })
       .onUpdate("cascade")
       .onDelete("cascade"),

@@ -18,7 +18,7 @@ export { workspace as organization } from "./workspaces";
 
 import { apiKey } from "./api-keys";
 import { account, session, user, verification } from "./auth";
-import { subscription } from "./billing";
+import { subscription, workspaceLimitOverride } from "./billing";
 import { post, postToAuthor, postToTag, shareLink } from "./content";
 import { exportJob, importItem, importJob } from "./data-transfer";
 import {
@@ -90,6 +90,7 @@ import {
   webhookEndpointRelations,
   webhookNotificationRelations,
   workspaceEventRelations,
+  workspaceLimitOverrideRelations,
   workspaceNotificationPreferencesRelations,
   workspaceRelations,
 } from "./relations";
@@ -143,6 +144,7 @@ export const schema = {
   userNotificationPreferences,
   workspaceNotificationPreferences,
   subscription,
+  workspaceLimitOverride,
   author,
   authorSocial,
   category,
@@ -178,6 +180,7 @@ export const schema = {
   shareLinkRelations,
   postRelations,
   workspaceRelations,
+  workspaceLimitOverrideRelations,
   usageEventRelations,
   authorSocialRelations,
   authorRelations,

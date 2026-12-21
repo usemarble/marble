@@ -1,0 +1,170 @@
+import { createRecordId } from "@marble/db/id";
+import {
+  subscription,
+  user,
+  workspace,
+  workspaceLimitOverride,
+} from "@marble/db/schema";
+import { createTestDatabase, type TestDatabase } from "@marble/db/testing";
+import { Redis } from "@upstash/redis";
+import { eq } from "drizzle-orm";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { PLAN_LIMITS } from "./plans";
+import {
+  clearWorkspaceLimits,
+  findWorkspaceLimits,
+  loadWorkspaceLimits,
+} from "./server";
+
+let testDb: TestDatabase;
+// The Redis HTTP proxy from the root docker-compose.yml.
+const redis = new Redis({
+  url: "http://localhost:8079",
+  token: "justusemarble",
+});
+
+beforeAll(async () => {
+  testDb = await createTestDatabase();
+});
+
+afterAll(async () => {
+  await testDb.close();
+});
+
+async function createWorkspace(createdAt = new Date()) {
+  const id = createRecordId();
+  await testDb.db
+    .insert(workspace)
+    .values({ id, name: "Limits", slug: `limits-${id}`, createdAt });
+  return id;
+}
+
+async function subscribe(
+  workspaceId: string,
+  plan: "hobby" | "pro",
+  period: { start: Date; end: Date }
+) {
+  const userId = createRecordId();
+  await testDb.db.insert(user).values({
+    id: userId,
+    name: "Owner",
+    email: `${userId}@staging.invalid`,
+    emailVerified: true,
+  });
+  await testDb.db.insert(subscription).values({
+    id: createRecordId(),
+    userId,
+    workspaceId,
+    plan,
+    status: "active",
+    cancelAtPeriodEnd: false,
+    currentPeriodStart: period.start,
+    currentPeriodEnd: period.end,
+    polarId: `polar-${createRecordId()}`,
+  });
+}
+
+const DAY = 24 * 60 * 60 * 1000;
+
+describe("loadWorkspaceLimits", () => {
+  it("gives an unsubscribed workspace the free plan's limits", async () => {
+    const workspaceId = await createWorkspace();
+
+    const found = await loadWorkspaceLimits(testDb.db, workspaceId);
+
+    expect(found.plan).toBe("free");
+    expect(found.limits).toEqual(PLAN_LIMITS.free);
+  });
+
+  it("puts an override on top of the subscribed plan", async () => {
+    const workspaceId = await createWorkspace();
+    const now = new Date();
+    const period = {
+      start: new Date(now.getTime() - 5 * DAY),
+      end: new Date(now.getTime() + 25 * DAY),
+    };
+    await subscribe(workspaceId, "pro", period);
+    await testDb.db.insert(workspaceLimitOverride).values({
+      workspaceId,
+      maxApiRequests: 100_000,
+      reason: "Doubled API requests for a returning customer",
+    });
+
+    const found = await loadWorkspaceLimits(testDb.db, workspaceId, now);
+
+    expect(found.plan).toBe("pro");
+    expect(found.limits).toEqual({
+      ...PLAN_LIMITS.pro,
+      maxApiRequests: 100_000,
+    });
+    expect(found.period).toEqual(period);
+  });
+
+  it("drops an override once it expires", async () => {
+    const workspaceId = await createWorkspace();
+    await testDb.db.insert(workspaceLimitOverride).values({
+      workspaceId,
+      maxMembers: 10,
+      reason: "Trial of extra seats",
+      expiresAt: new Date(Date.now() - DAY),
+    });
+
+    const found = await loadWorkspaceLimits(testDb.db, workspaceId);
+
+    expect(found.limits).toEqual(PLAN_LIMITS.free);
+  });
+
+  it("refuses a negative limit", async () => {
+    const workspaceId = await createWorkspace();
+
+    await expect(
+      testDb.db.insert(workspaceLimitOverride).values({
+        workspaceId,
+        maxAuthors: -1,
+        reason: "typo",
+      })
+    ).rejects.toThrow();
+  });
+});
+
+describe("findWorkspaceLimits", () => {
+  it("serves the cached limits until the cache is cleared", async () => {
+    const workspaceId = await createWorkspace();
+    const deps = { db: testDb.db, redis };
+
+    const first = await findWorkspaceLimits(deps, workspaceId);
+    expect(first.limits.maxApiRequests).toBe(PLAN_LIMITS.free.maxApiRequests);
+
+    await testDb.db.insert(workspaceLimitOverride).values({
+      workspaceId,
+      maxApiRequests: 20_000,
+      reason: "Launch week",
+    });
+    // The row changed behind the cache, so the cached copy still answers,
+    // with its dates restored from JSON.
+    const cached = await findWorkspaceLimits(deps, workspaceId);
+    expect(cached).toEqual(first);
+    expect(cached.period.start).toBeInstanceOf(Date);
+
+    await clearWorkspaceLimits(redis, workspaceId);
+    const fresh = await findWorkspaceLimits(deps, workspaceId);
+    expect(fresh.limits.maxApiRequests).toBe(20_000);
+
+    await testDb.db
+      .delete(workspaceLimitOverride)
+      .where(eq(workspaceLimitOverride.workspaceId, workspaceId));
+    await clearWorkspaceLimits(redis, workspaceId);
+  });
+
+  it("falls back to the database when Redis is down", async () => {
+    const workspaceId = await createWorkspace();
+    const down = new Redis({ url: "http://localhost:1", token: "none" });
+
+    const found = await findWorkspaceLimits(
+      { db: testDb.db, redis: down },
+      workspaceId
+    );
+
+    expect(found.plan).toBe("free");
+  });
+});

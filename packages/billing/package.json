@@ -3,12 +3,19 @@
   "version": "0.0.0",
   "private": true,
   "exports": {
-    ".": "./src/index.ts"
+    ".": "./src/index.ts",
+    "./server": "./src/server.ts"
+  },
+  "dependencies": {
+    "@marble/db": "workspace:*",
+    "@upstash/redis": "^1.41.0",
+    "drizzle-orm": "^0.45.4"
   },
   "devDependencies": {
     "@marble/tsconfig": "workspace:*",
     "typescript": "^5.9.3",
-    "vitest": "^4.1.12"
+    "vitest": "^4.1.12",
+    "@types/node": "^22.20.5"
   },
   "scripts": {
     "test": "vitest run",
