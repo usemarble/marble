@@ -1,121 +1,26 @@
 import {
+  type BillingPeriod,
+  hasHigherPlan,
+  type PlanType,
+  type WorkspaceLimits,
+} from "@marble/billing";
+import {
+  findWorkspaceLimits,
+  loadWorkspaceLimits,
+} from "@marble/billing/server";
+import {
   member,
-  subscription,
   usageEvent,
   user,
-  workspace,
   workspaceNotificationPreferences,
 } from "@marble/db/schema";
 import { sendUsageLimitEmail } from "@marble/email";
-import {
-  getWorkspacePlan,
-  hasHigherPlan,
-  isSubscriptionActive,
-  PLAN_LIMITS,
-  type PlanType,
-} from "@marble/utils";
 import { Redis } from "@upstash/redis/cloudflare";
-import {
-  and,
-  count,
-  desc,
-  eq,
-  gte,
-  inArray,
-  isNull,
-  lt,
-  or,
-} from "drizzle-orm";
+import { and, count, eq, gte, inArray, isNull, lt, or } from "drizzle-orm";
 import { Resend } from "resend";
 import type { DbClient } from "@/lib/db";
 
 const USAGE_KEY_PREFIX = "usage:api";
-const USAGE_META_PREFIX = "usage:meta";
-
-const META_TTL = 300;
-
-interface UsageMeta {
-  limit: number;
-  plan: PlanType;
-  periodEnd: string;
-}
-
-interface BillingPeriod {
-  start: Date;
-  end: Date;
-}
-
-async function getBillingPeriod(
-  db: DbClient,
-  workspaceId: string
-): Promise<BillingPeriod> {
-  const foundWorkspace = await db.query.workspace.findFirst({
-    where: eq(workspace.id, workspaceId),
-    columns: {
-      createdAt: true,
-    },
-    with: {
-      subscriptions: {
-        where: inArray(subscription.status, ["active", "trialing", "canceled"]),
-        orderBy: desc(subscription.createdAt),
-        limit: 1,
-        columns: {
-          status: true,
-          cancelAtPeriodEnd: true,
-          currentPeriodStart: true,
-          currentPeriodEnd: true,
-        },
-      },
-    },
-  });
-
-  if (!foundWorkspace) {
-    const now = new Date();
-    return {
-      start: new Date(now.getFullYear(), now.getMonth(), 1),
-      end: new Date(now.getFullYear(), now.getMonth() + 1, 1),
-    };
-  }
-
-  const activeSubscription = foundWorkspace.subscriptions[0];
-  const isValid = isSubscriptionActive(activeSubscription);
-
-  if (
-    isValid &&
-    activeSubscription?.currentPeriodStart &&
-    activeSubscription.currentPeriodEnd
-  ) {
-    return {
-      start: activeSubscription.currentPeriodStart,
-      end: activeSubscription.currentPeriodEnd,
-    };
-  }
-
-  const dayOfMonth = foundWorkspace.createdAt.getDate();
-  const now = new Date();
-
-  const getValidDate = (year: number, month: number, day: number) => {
-    const lastDay = new Date(year, month + 1, 0).getDate();
-    return new Date(year, month, Math.min(day, lastDay));
-  };
-
-  let periodStart = getValidDate(now.getFullYear(), now.getMonth(), dayOfMonth);
-  if (periodStart > now) {
-    periodStart = getValidDate(
-      now.getFullYear(),
-      now.getMonth() - 1,
-      dayOfMonth
-    );
-  }
-
-  const periodEnd = getValidDate(
-    periodStart.getFullYear(),
-    periodStart.getMonth() + 1,
-    dayOfMonth
-  );
-
-  return { start: periodStart, end: periodEnd };
-}
 
 export interface UsageCheckResult {
   allowed: boolean;
@@ -128,56 +33,40 @@ export interface UsageCheckResult {
   thresholdCrossed?: 75 | 90 | 100;
 }
 
-async function getUsageMeta(
-  redis: Redis,
-  db: DbClient,
-  workspaceId: string
-): Promise<UsageMeta> {
-  const metaKey = `${USAGE_META_PREFIX}:${workspaceId}`;
-  const cached = await redis.get<UsageMeta>(metaKey);
-  if (cached) {
-    return cached;
+/** `currentUsage` requests were made before this one. */
+function toUsageCheck(
+  currentUsage: number,
+  { plan, limits, period }: WorkspaceLimits
+): UsageCheckResult {
+  const limit = limits.maxApiRequests;
+  const percentage = limit > 0 ? (currentUsage / limit) * 100 : 0;
+  const nextPercentage = limit > 0 ? ((currentUsage + 1) / limit) * 100 : 0;
+
+  let thresholdCrossed: 75 | 90 | 100 | undefined;
+  if (nextPercentage >= 100 && percentage < 100) {
+    thresholdCrossed = 100;
+  } else if (nextPercentage >= 90 && percentage < 90) {
+    thresholdCrossed = 90;
+  } else if (nextPercentage >= 75 && percentage < 75) {
+    thresholdCrossed = 75;
   }
 
-  const foundWorkspace = await db.query.workspace.findFirst({
-    where: eq(workspace.id, workspaceId),
-    with: {
-      subscriptions: {
-        where: inArray(subscription.status, ["active", "trialing", "canceled"]),
-        orderBy: desc(subscription.createdAt),
-        limit: 1,
-        columns: {
-          plan: true,
-          status: true,
-          cancelAtPeriodEnd: true,
-          currentPeriodEnd: true,
-        },
-      },
-    },
-  });
-
-  const activeSubscription = foundWorkspace?.subscriptions[0];
-  const plan = getWorkspacePlan(activeSubscription);
-  const limit = PLAN_LIMITS[plan].maxApiRequests;
-  const period = await getBillingPeriod(db, workspaceId);
-
-  const meta: UsageMeta = {
+  return {
+    allowed: currentUsage < limit,
+    currentUsage,
     limit,
+    percentage,
     plan,
-    periodEnd: period.end.toISOString(),
+    periodEnd: period.end,
+    thresholdCrossed,
   };
-
-  await redis.set(metaKey, meta, { ex: META_TTL });
-  return meta;
 }
 
-async function seedUsageCounterIfMissing(
-  redis: Redis,
+async function countPeriodRequests(
   db: DbClient,
   workspaceId: string,
-  periodEnd: Date
-): Promise<void> {
-  const period = await getBillingPeriod(db, workspaceId);
+  period: BillingPeriod
+): Promise<number> {
   const [countResult] = await db
     .select({ count: count() })
     .from(usageEvent)
@@ -189,13 +78,22 @@ async function seedUsageCounterIfMissing(
         lt(usageEvent.createdAt, period.end)
       )
     );
+  return countResult?.count ?? 0;
+}
 
+async function seedUsageCounterIfMissing(
+  redis: Redis,
+  db: DbClient,
+  workspaceId: string,
+  period: BillingPeriod
+): Promise<void> {
+  const used = await countPeriodRequests(db, workspaceId, period);
   const counterKey = `${USAGE_KEY_PREFIX}:${workspaceId}`;
   const ttl = Math.max(
     1,
-    Math.floor((periodEnd.getTime() - Date.now()) / 1000)
+    Math.floor((period.end.getTime() - Date.now()) / 1000)
   );
-  await redis.set(counterKey, countResult?.count ?? 0, { ex: ttl, nx: true });
+  await redis.set(counterKey, used, { ex: ttl, nx: true });
 }
 
 export async function checkApiUsage(
@@ -213,49 +111,23 @@ export async function checkApiUsage(
   });
 
   try {
-    const meta = await getUsageMeta(redis, db, workspaceId);
+    let workspaceLimits = await findWorkspaceLimits({ db, redis }, workspaceId);
     const counterKey = `${USAGE_KEY_PREFIX}:${workspaceId}`;
 
-    const exists = await redis.exists(counterKey);
-    let currentUsage: number;
-
-    if (exists) {
-      currentUsage = await redis.incr(counterKey);
-      currentUsage -= 1;
-    } else {
+    if (!(await redis.exists(counterKey))) {
+      // The counter lives until its period ends, far longer than the cached
+      // limits, so seed it from the period the database says is current now.
+      workspaceLimits = await loadWorkspaceLimits(db, workspaceId);
       await seedUsageCounterIfMissing(
         redis,
         db,
         workspaceId,
-        new Date(meta.periodEnd)
+        workspaceLimits.period
       );
-      currentUsage = await redis.incr(counterKey);
-      currentUsage -= 1;
     }
+    const currentUsage = (await redis.incr(counterKey)) - 1;
 
-    const percentage = meta.limit > 0 ? (currentUsage / meta.limit) * 100 : 0;
-
-    let thresholdCrossed: 75 | 90 | 100 | undefined;
-    const nextPercentage =
-      meta.limit > 0 ? ((currentUsage + 1) / meta.limit) * 100 : 0;
-
-    if (nextPercentage >= 100 && percentage < 100) {
-      thresholdCrossed = 100;
-    } else if (nextPercentage >= 90 && percentage < 90) {
-      thresholdCrossed = 90;
-    } else if (nextPercentage >= 75 && percentage < 75) {
-      thresholdCrossed = 75;
-    }
-
-    return {
-      allowed: currentUsage < meta.limit,
-      currentUsage,
-      limit: meta.limit,
-      percentage,
-      plan: meta.plan,
-      periodEnd: new Date(meta.periodEnd),
-      thresholdCrossed,
-    };
+    return toUsageCheck(currentUsage, workspaceLimits);
   } catch (err) {
     console.error("[ApiUsage] Redis error, falling back to DB:", err);
     return checkApiUsageFromDb(db, workspaceId);
@@ -266,63 +138,13 @@ async function checkApiUsageFromDb(
   db: DbClient,
   workspaceId: string
 ): Promise<UsageCheckResult> {
-  const foundWorkspace = await db.query.workspace.findFirst({
-    where: eq(workspace.id, workspaceId),
-    with: {
-      subscriptions: {
-        where: inArray(subscription.status, ["active", "trialing", "canceled"]),
-        orderBy: desc(subscription.createdAt),
-        limit: 1,
-        columns: {
-          plan: true,
-          status: true,
-          cancelAtPeriodEnd: true,
-          currentPeriodEnd: true,
-        },
-      },
-    },
-  });
-
-  const activeSubscription = foundWorkspace?.subscriptions[0];
-  const plan = getWorkspacePlan(activeSubscription);
-  const limit = PLAN_LIMITS[plan].maxApiRequests;
-
-  const period = await getBillingPeriod(db, workspaceId);
-  const [countResult] = await db
-    .select({ count: count() })
-    .from(usageEvent)
-    .where(
-      and(
-        eq(usageEvent.workspaceId, workspaceId),
-        eq(usageEvent.type, "api_request"),
-        gte(usageEvent.createdAt, period.start),
-        lt(usageEvent.createdAt, period.end)
-      )
-    );
-
-  const currentUsage = countResult?.count ?? 0;
-  const percentage = limit > 0 ? (currentUsage / limit) * 100 : 0;
-
-  let thresholdCrossed: 75 | 90 | 100 | undefined;
-  const nextPercentage = limit > 0 ? ((currentUsage + 1) / limit) * 100 : 0;
-
-  if (nextPercentage >= 100 && percentage < 100) {
-    thresholdCrossed = 100;
-  } else if (nextPercentage >= 90 && percentage < 90) {
-    thresholdCrossed = 90;
-  } else if (nextPercentage >= 75 && percentage < 75) {
-    thresholdCrossed = 75;
-  }
-
-  return {
-    allowed: currentUsage < limit,
-    currentUsage,
-    limit,
-    percentage,
-    periodEnd: period.end,
-    plan,
-    thresholdCrossed,
-  };
+  const workspaceLimits = await loadWorkspaceLimits(db, workspaceId);
+  const currentUsage = await countPeriodRequests(
+    db,
+    workspaceId,
+    workspaceLimits.period
+  );
+  return toUsageCheck(currentUsage, workspaceLimits);
 }
 
 /**

@@ -2,6 +2,7 @@
 
 import { ShoppingCart02Icon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
+import { PRICING_PLANS } from "@marble/billing";
 import { Button } from "@marble/ui/components/button";
 import {
   Dialog,
@@ -13,7 +14,6 @@ import {
   DialogTitle,
   DialogX,
 } from "@marble/ui/components/dialog";
-import { PRICING_PLANS } from "@marble/utils";
 import Link from "next/link";
 import { AsyncButton } from "@/components/ui/async-button";
 import { useBilling } from "@/hooks/use-billing";

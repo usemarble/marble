@@ -1,5 +1,10 @@
+import { PLAN_LIMITS } from "@marble/billing";
 import { createRecordId } from "@marble/db/id";
-import { invitation, subscription } from "@marble/db/schema";
+import {
+  invitation,
+  subscription,
+  workspaceLimitOverride,
+} from "@marble/db/schema";
 import { createTestDatabase, type TestDatabase } from "@marble/db/testing";
 import { createRouterClient } from "@orpc/server";
 import { eq } from "drizzle-orm";
@@ -72,6 +77,8 @@ describe("workspaces.list", () => {
     expect(sharedEntry).toMatchObject({
       currentUserRole: "admin",
       memberCount: 2,
+      plan: "pro",
+      limits: PLAN_LIMITS.pro,
       subscription: { plan: "pro", activePlan: "pro" },
     });
     expect(list.find((entry) => entry.id === own.id)).toMatchObject({
@@ -83,6 +90,60 @@ describe("workspaces.list", () => {
       expect(entry).not.toHaveProperty("members");
       expect(entry).not.toHaveProperty("invitations");
     }
+  });
+
+  it("reports the limits the server enforces, override included", async () => {
+    const owner = await seedUser(testDb.db);
+    const home = await seedWorkspace(testDb.db, owner.id);
+    await testDb.db.insert(workspaceLimitOverride).values({
+      workspaceId: home.id,
+      maxMembers: 5,
+      reason: "Agency pilot",
+    });
+
+    const [entry] = await clientFor(owner).list();
+
+    expect(entry).toMatchObject({
+      plan: "free",
+      limits: { ...PLAN_LIMITS.free, maxMembers: 5 },
+    });
+  });
+
+  it("keeps an older paid subscription a newer canceled one no longer covers", async () => {
+    const owner = await seedUser(testDb.db);
+    const home = await seedWorkspace(testDb.db, owner.id);
+    const row = {
+      userId: owner.id,
+      workspaceId: home.id,
+      cancelAtPeriodEnd: false,
+      currentPeriodStart: new Date(Date.now() - 86_400_000),
+      currentPeriodEnd: new Date(Date.now() + 86_400_000),
+    };
+    await testDb.db.insert(subscription).values([
+      {
+        ...row,
+        id: createRecordId(),
+        polarId: createRecordId(),
+        plan: "pro",
+        status: "active",
+        createdAt: new Date(Date.now() - 60_000),
+      },
+      {
+        ...row,
+        id: createRecordId(),
+        polarId: createRecordId(),
+        plan: "hobby",
+        status: "canceled",
+      },
+    ]);
+
+    const [entry] = await clientFor(owner).list();
+
+    expect(entry).toMatchObject({
+      plan: "pro",
+      limits: PLAN_LIMITS.pro,
+      subscription: { plan: "pro", activePlan: "pro" },
+    });
   });
 
   it("is empty for a user with no workspace", async () => {

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   canPerformAction,
+  findEntitledSubscription,
   getWorkspacePlan,
   hasHigherPlan,
   isSubscriptionActive,
@@ -200,6 +201,34 @@ describe("getWorkspacePlan", () => {
         NOW
       )
     ).toBe("free");
+  });
+});
+
+describe("findEntitledSubscription", () => {
+  const activePro = {
+    plan: "pro",
+    status: "active",
+    cancelAtPeriodEnd: false,
+    currentPeriodEnd: fromNow(days(10)),
+  };
+
+  it("skips a newer subscription that no longer grants access", () => {
+    const canceledNow = {
+      plan: "hobby",
+      status: "canceled",
+      cancelAtPeriodEnd: false,
+      currentPeriodEnd: fromNow(days(20)),
+    };
+
+    expect(findEntitledSubscription([canceledNow, activePro], NOW)).toBe(
+      activePro
+    );
+  });
+
+  it("is null when nothing grants access", () => {
+    const lapsed = { ...activePro, currentPeriodEnd: fromNow(-days(30)) };
+
+    expect(findEntitledSubscription([lapsed], NOW)).toBeNull();
   });
 });
 

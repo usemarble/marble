@@ -1,12 +1,8 @@
+import { loadWorkspaceLimits } from "@marble/billing/server";
 import { createRecordId } from "@marble/db/id";
-import {
-  authorSocial,
-  author as authorTable,
-  subscription,
-} from "@marble/db/schema";
+import { authorSocial, author as authorTable } from "@marble/db/schema";
 import { toAuthorPayload, withChanges } from "@marble/events";
-import { getWorkspacePlan, PLAN_LIMITS } from "@marble/utils";
-import { and, asc, count, desc, eq, gt, ne, or } from "drizzle-orm";
+import { and, asc, count, eq, ne } from "drizzle-orm";
 import type { ServiceContext } from "../context";
 import { authorSchema } from "../lib/author-validation";
 import { transact } from "../lib/transaction";
@@ -90,39 +86,8 @@ export async function createAuthor(
   input: unknown
 ) {
   try {
-    const subscriptions = await ctx.db
-      .select({
-        id: subscription.id,
-        status: subscription.status,
-        plan: subscription.plan,
-        currentPeriodStart: subscription.currentPeriodStart,
-        currentPeriodEnd: subscription.currentPeriodEnd,
-        cancelAtPeriodEnd: subscription.cancelAtPeriodEnd,
-        canceledAt: subscription.canceledAt,
-      })
-      .from(subscription)
-      .where(
-        and(
-          eq(subscription.workspaceId, workspaceId),
-          or(
-            eq(subscription.status, "active"),
-            eq(subscription.status, "trialing"),
-            and(
-              eq(subscription.status, "canceled"),
-              eq(subscription.cancelAtPeriodEnd, true),
-              gt(subscription.currentPeriodEnd, new Date())
-            )
-          )
-        )
-      )
-      .orderBy(desc(subscription.createdAt))
-      .limit(1);
-
-    const activeSubscription = subscriptions[0] || null;
-    const currentPlan = getWorkspacePlan(activeSubscription);
-
-    const planLimits = PLAN_LIMITS[currentPlan];
-    if (planLimits.maxAuthors !== Number.MAX_SAFE_INTEGER) {
+    const { limits } = await loadWorkspaceLimits(ctx.db, workspaceId);
+    if (limits.maxAuthors !== Number.MAX_SAFE_INTEGER) {
       const [authorsCount] = await ctx.db
         .select({ value: count() })
         .from(authorTable)
@@ -135,10 +100,10 @@ export async function createAuthor(
 
       const existingAuthorsCount = authorsCount?.value ?? 0;
 
-      if (existingAuthorsCount >= planLimits.maxAuthors) {
+      if (existingAuthorsCount >= limits.maxAuthors) {
         throw new AuthorError(
           403,
-          `Author limit reached. Your current plan allows ${planLimits.maxAuthors} author${planLimits.maxAuthors === 1 ? "" : "s"}.`
+          `Author limit reached. Your current plan allows ${limits.maxAuthors} author${limits.maxAuthors === 1 ? "" : "s"}.`
         );
       }
     }

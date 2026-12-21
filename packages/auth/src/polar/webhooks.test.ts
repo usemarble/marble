@@ -1,13 +1,13 @@
 import { createHmac } from "node:crypto";
+import { clearWorkspaceLimits } from "@marble/billing/server";
 import type { DbClient } from "@marble/db";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { clearWorkspacePlan } from "../access";
 import { createAuth } from "../index";
 import { testEnv } from "../test-env";
 
-vi.mock("../access", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("../access")>()),
-  clearWorkspacePlan: vi.fn().mockResolvedValue(undefined),
+vi.mock("@marble/billing/server", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@marble/billing/server")>()),
+  clearWorkspaceLimits: vi.fn().mockResolvedValue(undefined),
 }));
 
 const secret = `whsec_${Buffer.from("test-signing-key-for-polar-webhooks").toString("base64")}`;
@@ -120,7 +120,7 @@ describe("Polar webhook signatures", () => {
           amount: 2000,
         })
       );
-      expect(clearWorkspacePlan).toHaveBeenCalledWith(
+      expect(clearWorkspaceLimits).toHaveBeenCalledWith(
         expect.anything(),
         "workspace-test"
       );
@@ -186,7 +186,7 @@ describe("Polar webhook signatures", () => {
         "[Billing] Failed to report duplicate workspace subscriptions",
         { workspaceId: "workspace-test", error }
       );
-      expect(clearWorkspacePlan).toHaveBeenCalledWith(
+      expect(clearWorkspaceLimits).toHaveBeenCalledWith(
         expect.anything(),
         "workspace-test"
       );

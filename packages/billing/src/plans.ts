@@ -1,11 +1,17 @@
 export type PlanType = "free" | "hobby" | "pro";
 
-export interface PlanLimits {
-  maxAuthors: number;
-  maxMembers: number;
-  maxMediaStorage: number;
-  maxApiRequests: number;
-  maxWebhookEvents: number;
+/** The numeric limits a workspace can be given more (or less) of than its plan. */
+export const LIMIT_KEYS = [
+  "maxAuthors",
+  "maxMembers",
+  "maxMediaStorage",
+  "maxApiRequests",
+  "maxWebhookEvents",
+] as const;
+
+export type LimitKey = (typeof LIMIT_KEYS)[number];
+
+export interface PlanLimits extends Record<LimitKey, number> {
   features: {
     inviteMembers: boolean;
     shareDrafts: boolean;
@@ -143,6 +149,23 @@ export function isSubscriptionActive(
 }
 
 /**
+ * The newest subscription that grants paid access right now, or `null`.
+ *
+ * Duplicate subscriptions do happen (concurrent checkouts, changes made in
+ * Polar directly), so a newer row that no longer grants access must not hide
+ * an older one that still does. Pass rows newest first.
+ */
+export function findEntitledSubscription<
+  T extends {
+    status?: string;
+    cancelAtPeriodEnd?: boolean;
+    currentPeriodEnd?: string | Date | null;
+  },
+>(newestFirst: readonly T[], now: Date = new Date()): T | null {
+  return newestFirst.find((row) => isSubscriptionActive(row, now)) ?? null;
+}
+
+/**
  * Resolves the active billing plan for a workspace subscription.
  */
 export function getWorkspacePlan(
@@ -174,93 +197,4 @@ export function canPerformAction(
   action: keyof PlanLimits["features"]
 ): boolean {
   return PLAN_LIMITS[plan].features[action];
-}
-
-/**
- * Checks whether another member can be invited under the plan's member limit.
- */
-export function canInviteMoreMembers(
-  plan: PlanType,
-  currentMemberCount: number
-): boolean {
-  const limits = PLAN_LIMITS[plan];
-  return (
-    currentMemberCount < limits.maxMembers && limits.features.inviteMembers
-  );
-}
-
-/**
- * Returns the number of remaining member seats for a plan.
- */
-export function getRemainingMemberSlots(
-  plan: PlanType,
-  currentMemberCount: number
-): number {
-  return Math.max(0, PLAN_LIMITS[plan].maxMembers - currentMemberCount);
-}
-
-/**
- * Returns all configured limits for a plan.
- */
-export function getPlanLimits(plan: PlanType): PlanLimits {
-  return PLAN_LIMITS[plan];
-}
-
-/**
- * Compares workspace usage values against the limits for a plan.
- */
-export function isOverLimit(
-  plan: PlanType,
-  usage: {
-    authors?: number;
-    members?: number;
-    mediaStorage?: number;
-    apiRequests?: number;
-    webhookEvents?: number;
-  }
-): {
-  isOver: boolean;
-  violations: string[];
-} {
-  const limits = PLAN_LIMITS[plan];
-  const violations: string[] = [];
-
-  if (usage.members && usage.members > limits.maxMembers) {
-    violations.push(
-      `Member count (${usage.members}) exceeds limit (${limits.maxMembers})`
-    );
-  }
-
-  if (usage.authors && usage.authors > limits.maxAuthors) {
-    violations.push(
-      `Author count (${usage.authors}) exceeds limit (${limits.maxAuthors})`
-    );
-  }
-
-  if (usage.mediaStorage && usage.mediaStorage > limits.maxMediaStorage) {
-    violations.push(
-      `Media storage (${usage.mediaStorage}MB) exceeds limit (${limits.maxMediaStorage}MB)`
-    );
-  }
-
-  if (
-    usage.apiRequests &&
-    limits.maxApiRequests > 0 &&
-    usage.apiRequests > limits.maxApiRequests
-  ) {
-    violations.push(
-      `API requests (${usage.apiRequests}) exceed limit (${limits.maxApiRequests})`
-    );
-  }
-
-  if (usage.webhookEvents && usage.webhookEvents > limits.maxWebhookEvents) {
-    violations.push(
-      `Webhook events (${usage.webhookEvents}) exceed limit (${limits.maxWebhookEvents})`
-    );
-  }
-
-  return {
-    isOver: violations.length > 0,
-    violations,
-  };
 }

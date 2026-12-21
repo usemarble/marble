@@ -15,6 +15,7 @@
     "@astrojs/sitemap": "^3.7.5",
     "@astrojs/vercel": "^11.0.22",
     "@databuddy/sdk": "^3.5.3",
+    "@marble/billing": "workspace:*",
     "@marble/utils": "workspace:*",
     "@tailwindcss/vite": "^4.3.5",
     "@usemarble/sdk": "^1.4.0",

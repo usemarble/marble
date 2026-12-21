@@ -26,7 +26,6 @@ import {
 } from "@marble/ui/components/sidebar";
 import { Skeleton } from "@marble/ui/components/skeleton";
 import { cn } from "@marble/ui/lib/utils";
-import { getWorkspacePlan } from "@marble/utils";
 import { CheckIcon, PlusIcon } from "@phosphor-icons/react";
 import { useState } from "react";
 import type { Workspace } from "@/types/workspace";
@@ -64,7 +63,7 @@ export function WorkspaceSwitcher() {
   }
 
   const showSkeleton = !activeWorkspace;
-  const currentPlan = getWorkspacePlan(activeWorkspace?.subscription);
+  const currentPlan = activeWorkspace?.plan ?? "free";
   const dropdownItemClass = cn(
     buttonVariants({ variant: "ghost", size: "sm" }),
     "relative w-full justify-start gap-2 rounded-md font-normal text-[13px]"

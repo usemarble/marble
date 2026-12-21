@@ -1,27 +1,19 @@
 import { ongoingSubscriptionFilter } from "@marble/auth/subscription";
+import {
+  findEntitledSubscription,
+  getWorkspacePlan,
+  resolveLimits,
+} from "@marble/billing";
 import type { DbClient } from "@marble/db";
 import { invitation, member, subscription, workspace } from "@marble/db/schema";
-import { getWorkspacePlan } from "@marble/utils";
-import { and, asc, count, desc, eq, gt, inArray, or } from "drizzle-orm";
-
-/** Candidates for paid access; billing existence is checked separately below. */
-function activeSubscriptionFilter() {
-  return or(
-    eq(subscription.status, "active"),
-    eq(subscription.status, "trialing"),
-    and(
-      eq(subscription.status, "canceled"),
-      eq(subscription.cancelAtPeriodEnd, true),
-      gt(subscription.currentPeriodEnd, new Date())
-    )
-  );
-}
+import { and, asc, count, desc, eq, inArray } from "drizzle-orm";
 
 /**
  * Every workspace the user belongs to, newest first. This is what the
  * switcher, the workspace provider and the plan hooks read, so it carries the
- * caller's role and a member count rather than every member and invitation;
- * those are `listWorkspaceMembers` and `listWorkspaceInvitations`.
+ * caller's role, a member count and the limits the server enforces rather
+ * than every member and invitation; those are `listWorkspaceMembers` and
+ * `listWorkspaceInvitations`.
  */
 export async function listWorkspaces(ctx: { db: DbClient }, userId: string) {
   const memberships = await ctx.db
@@ -45,10 +37,15 @@ export async function listWorkspaces(ctx: { db: DbClient }, userId: string) {
         timezone: true,
       },
       with: {
+        // Every candidate, newest first: billing picks the one that grants
+        // access the same way enforcement does.
         subscriptions: {
-          where: activeSubscriptionFilter(),
+          where: inArray(subscription.status, [
+            "active",
+            "trialing",
+            "canceled",
+          ]),
           orderBy: desc(subscription.createdAt),
-          limit: 1,
           columns: {
             id: true,
             status: true,
@@ -59,6 +56,7 @@ export async function listWorkspaces(ctx: { db: DbClient }, userId: string) {
             canceledAt: true,
           },
         },
+        limitOverride: true,
       },
       orderBy: desc(workspace.createdAt),
     }),
@@ -88,17 +86,21 @@ export async function listWorkspaces(ctx: { db: DbClient }, userId: string) {
     billingWorkspaces.map((row) => row.workspaceId)
   );
 
-  return rows.map(({ subscriptions, ...found }) => {
-    const activeSubscription = subscriptions.at(0) ?? null;
+  const now = new Date();
+  return rows.map(({ subscriptions, limitOverride, ...found }) => {
+    const activeSubscription = findEntitledSubscription(subscriptions, now);
+    const plan = getWorkspacePlan(activeSubscription, now);
     return {
       ...found,
+      plan,
+      limits: resolveLimits(plan, limitOverride, now),
       currentUserRole: roles.get(found.id) ?? null,
       memberCount: totals.get(found.id) ?? 0,
       hasSubscription: subscribedWorkspaceIds.has(found.id),
       subscription: activeSubscription
         ? {
             ...activeSubscription,
-            activePlan: getWorkspacePlan(activeSubscription),
+            activePlan: plan,
           }
         : null,
     };

@@ -1,6 +1,6 @@
 "use client";
 
-import { PRICING_PLANS } from "@marble/utils";
+import { PRICING_PLANS } from "@marble/billing";
 import { useQuery } from "@tanstack/react-query";
 import dynamic from "next/dynamic";
 import { useState } from "react";

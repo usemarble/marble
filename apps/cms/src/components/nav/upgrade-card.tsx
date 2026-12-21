@@ -1,8 +1,8 @@
 "use client";
 
+import { getPlanTrialCopy, PRICING_PLANS } from "@marble/billing";
 import { Button } from "@marble/ui/components/button";
 import { useSidebar } from "@marble/ui/components/sidebar";
-import { getPlanTrialCopy, PRICING_PLANS } from "@marble/utils";
 import { motion, useReducedMotion } from "motion/react";
 import { useEffect, useRef } from "react";
 import { AsyncButton } from "@/components/ui/async-button";

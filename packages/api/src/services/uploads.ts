@@ -1,20 +1,13 @@
 import { createPolarSdkClient } from "@marble/auth/polar";
+import { loadWorkspaceLimits } from "@marble/billing/server";
 import { createRecordId } from "@marble/db/id";
-import {
-  media,
-  member,
-  subscription,
-  usageEvent,
-  user,
-  workspace,
-} from "@marble/db/schema";
+import { media, member, usageEvent, user, workspace } from "@marble/db/schema";
 import { toMediaPayload, type WorkspaceEventActorType } from "@marble/events";
-import { getWorkspacePlan, PLAN_LIMITS } from "@marble/utils";
 import { ALLOWED_AUDIO_MIME_TYPES } from "@marble/utils/media";
 import { Ratelimit } from "@upstash/ratelimit";
 import { Redis } from "@upstash/redis/cloudflare";
 import { AwsClient } from "aws4fetch";
-import { and, desc, eq, gt, or, sql, sum } from "drizzle-orm";
+import { and, eq, sql, sum } from "drizzle-orm";
 import { log } from "evlog";
 import type { ServiceContext } from "../context";
 import { transact } from "../lib/transaction";
@@ -186,40 +179,15 @@ export async function canStoreUpload(
   workspaceId: string,
   size: number
 ) {
-  const [usage, subscriptions] = await Promise.all([
+  const [usage, { limits }] = await Promise.all([
     ctx.db
       .select({ total: sum(media.size) })
       .from(media)
       .where(eq(media.workspaceId, workspaceId)),
-    ctx.db
-      .select({
-        plan: subscription.plan,
-        status: subscription.status,
-        cancelAtPeriodEnd: subscription.cancelAtPeriodEnd,
-        currentPeriodEnd: subscription.currentPeriodEnd,
-      })
-      .from(subscription)
-      .where(
-        and(
-          eq(subscription.workspaceId, workspaceId),
-          or(
-            eq(subscription.status, "active"),
-            eq(subscription.status, "trialing"),
-            and(
-              eq(subscription.status, "canceled"),
-              eq(subscription.cancelAtPeriodEnd, true),
-              gt(subscription.currentPeriodEnd, new Date())
-            )
-          )
-        )
-      )
-      .orderBy(desc(subscription.createdAt))
-      .limit(1),
+    loadWorkspaceLimits(ctx.db, workspaceId),
   ]);
-  const plan = getWorkspacePlan(subscriptions.at(0) ?? null);
   return (
-    Number(usage[0]?.total ?? 0) + size <=
-    PLAN_LIMITS[plan].maxMediaStorage * 1024 * 1024
+    Number(usage[0]?.total ?? 0) + size <= limits.maxMediaStorage * 1024 * 1024
   );
 }
 

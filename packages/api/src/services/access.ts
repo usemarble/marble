@@ -1,4 +1,5 @@
-import { findMembership, findWorkspacePlan } from "@marble/auth/access";
+import { findMembership } from "@marble/auth/access";
+import { findWorkspaceLimits } from "@marble/billing/server";
 import { Redis } from "@upstash/redis";
 import type { ServiceContext } from "../context";
 
@@ -19,10 +20,10 @@ export function getMembership(
   );
 }
 
-/** The plan the workspace is entitled to right now. */
-export function getWorkspacePlan(
+/** The workspace's plan and limits right now, cached for a minute. */
+export function getWorkspaceLimits(
   ctx: Pick<ServiceContext, "db" | "env">,
   workspaceId: string
 ) {
-  return findWorkspacePlan({ db: ctx.db, redis: redisFor(ctx) }, workspaceId);
+  return findWorkspaceLimits({ db: ctx.db, redis: redisFor(ctx) }, workspaceId);
 }

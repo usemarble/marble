@@ -1,10 +1,11 @@
+import { findWorkspaceLimits } from "@marble/billing/server";
 import { createRecordId } from "@marble/db/id";
 import { member, subscription } from "@marble/db/schema";
 import { createTestDatabase, type TestDatabase } from "@marble/db/testing";
 import { Redis } from "@upstash/redis";
 import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { findMembership, findWorkspacePlan } from "./access";
+import { findMembership } from "./access";
 import { createAuth } from "./index";
 import { testEnv } from "./test-env";
 
@@ -143,7 +144,8 @@ describe("membership cache", () => {
     const { owner, teammate, workspaceId } = await workspaceWithMember();
     await lookup(workspaceId, owner.id);
     await lookup(workspaceId, teammate.id);
-    const plan = () => findWorkspacePlan({ db: testDb.db, redis }, workspaceId);
+    const plan = async () =>
+      (await findWorkspaceLimits({ db: testDb.db, redis }, workspaceId)).plan;
     await testDb.db.insert(subscription).values({
       id: createRecordId(),
       workspaceId,

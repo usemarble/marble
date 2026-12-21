@@ -1,4 +1,4 @@
-import { clearWorkspacePlan } from "@marble/auth/access";
+import { clearWorkspaceLimits } from "@marble/billing/server";
 import { workspace } from "@marble/db/schema";
 import { Redis } from "@upstash/redis";
 import { eq } from "drizzle-orm";
@@ -27,16 +27,7 @@ export async function completeCheckout(
     url: ctx.env.REDIS_URL,
     token: ctx.env.REDIS_TOKEN,
   });
-  await Promise.all([
-    // The CMS cleared this API usage metadata key after checkout. Dashboard
-    // metrics themselves are uncached; keep the existing key name.
-    redis
-      .del(`usage:meta:${workspaceId}`)
-      .catch((error) => {
-        console.error("[Billing] Failed to clear usage metadata:", error);
-      }),
-    // Webhooks also clear this; clear again if the redirect arrives first.
-    clearWorkspacePlan(redis, workspaceId),
-  ]);
+  // Webhooks also clear this; clear again if the redirect arrives first.
+  await clearWorkspaceLimits(redis, workspaceId);
   return { slug: found.slug, name: found.name };
 }

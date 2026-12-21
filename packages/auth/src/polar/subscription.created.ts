@@ -1,10 +1,10 @@
+import { clearWorkspaceLimits } from "@marble/billing/server";
 import type { DbClient } from "@marble/db";
 import { createRecordId } from "@marble/db/id";
 import { subscription, user, workspace } from "@marble/db/schema";
 import type { webhooks } from "@polar-sh/sdk/2026-10";
 import type { Redis } from "@upstash/redis";
 import { eq } from "drizzle-orm";
-import { clearWorkspacePlan } from "../access";
 import { reportDuplicateWorkspaceSubscriptions } from "../subscription";
 import {
   getPlanType,
@@ -123,7 +123,7 @@ export async function handleSubscriptionCreated(
       updatedAt: new Date(),
     });
     await reportDuplicateWorkspaceSubscriptions(db, workspaceId);
-    await clearWorkspacePlan(redis, workspaceId);
+    await clearWorkspaceLimits(redis, workspaceId);
 
     console.log(
       `Successfully created subscription ${subscriptionData.id} for workspace ${workspaceId}`

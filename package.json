@@ -13,6 +13,7 @@
     "db:studio": "pnpm --filter @marble/db db:studio",
     "db:push": "pnpm --filter @marble/db db:push",
     "db:pull": "pnpm --filter @marble/db db:pull",
+    "limits:set": "pnpm --filter @marble/billing limits:set",
     "build": "turbo run build",
     "web:build": "turbo run build --filter=web",
     "cms:build": "turbo run build --filter=cms",
