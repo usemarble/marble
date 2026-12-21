@@ -111,13 +111,13 @@ export async function checkApiUsage(
   });
 
   try {
-    const workspaceLimits = await findWorkspaceLimits(
-      { db, redis },
-      workspaceId
-    );
+    let workspaceLimits = await findWorkspaceLimits({ db, redis }, workspaceId);
     const counterKey = `${USAGE_KEY_PREFIX}:${workspaceId}`;
 
     if (!(await redis.exists(counterKey))) {
+      // The counter lives until its period ends, far longer than the cached
+      // limits, so seed it from the period the database says is current now.
+      workspaceLimits = await loadWorkspaceLimits(db, workspaceId);
       await seedUsageCounterIfMissing(
         redis,
         db,
