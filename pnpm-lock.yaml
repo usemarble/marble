@@ -594,6 +594,9 @@ importers:
       '@databuddy/sdk':
         specifier: ^3.5.3
         version: 3.5.3(react@19.3.1)
+      '@marble/billing':
+        specifier: workspace:*
+        version: link:../../packages/billing
       '@marble/utils':
         specifier: workspace:*
         version: link:../../packages/utils
@@ -1195,9 +1198,6 @@ importers:
       '@date-fns/tz':
         specifier: ^1.5.0
         version: 1.5.0
-      '@marble/billing':
-        specifier: workspace:*
-        version: link:../billing
       nanoid:
         specifier: ^5.1.16
         version: 5.1.16

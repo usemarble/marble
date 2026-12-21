@@ -1,11 +1,11 @@
 "use client";
 
+import { getPlanTrialCopy, PRICING_PLANS } from "@marble/billing";
 import { Badge } from "@marble/ui/components/badge";
 import { Button } from "@marble/ui/components/button";
 import { Card, CardDescription, CardTitle } from "@marble/ui/components/card";
 import { Label } from "@marble/ui/components/label";
 import { Switch } from "@marble/ui/components/switch";
-import { getPlanTrialCopy, PRICING_PLANS } from "@marble/utils";
 import { ArrowUpRightIcon, CheckIcon } from "@phosphor-icons/react";
 import { useState } from "react";
 import { invoiceTableColumns } from "@/components/invoice/columns";

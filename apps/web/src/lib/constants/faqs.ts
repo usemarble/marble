@@ -1,4 +1,4 @@
-import { getPlanTrialDays } from "@marble/utils";
+import { getPlanTrialDays } from "@marble/billing";
 
 const proTrialDays = getPlanTrialDays("pro");
 

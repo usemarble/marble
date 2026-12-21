@@ -1,4 +1,4 @@
-import type { PlanType } from "@marble/billing";
+import type { PlanType } from "./plans";
 
 /**
  * How long the free trial runs on each plan, in days.
