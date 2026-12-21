@@ -1,6 +1,6 @@
 import type { Context, MiddlewareHandler, Next } from "hono";
 import { checkApiUsage, type UsageCheckResult } from "@/lib/usage";
-import { runAnalyticsTask } from "./analytics";
+import { runAnalyticsTask, sendUsageAlert } from "./analytics";
 
 /**
  * Legacy analytics middleware for workspace ID authenticated routes.
@@ -41,6 +41,10 @@ export const legacyAnalytics = (): MiddlewareHandler => {
 
     await next();
 
+    if (workspaceId) {
+      sendUsageAlert(c, workspaceId, usageResult);
+    }
+
     const status = c.res.status ?? 200;
 
     if (!workspaceId || method === "OPTIONS" || status >= 400) {
@@ -52,7 +56,7 @@ export const legacyAnalytics = (): MiddlewareHandler => {
     const endpoint =
       pathParts.length >= 2 ? `/legacy/${pathParts.slice(1).join("/")}` : null;
 
-    const { RESEND_API_KEY, POLAR_ACCESS_TOKEN, POLAR_SERVER } = c.env;
+    const { POLAR_ACCESS_TOKEN, POLAR_SERVER } = c.env;
 
     c.executionCtx?.waitUntil(
       runAnalyticsTask({
@@ -61,8 +65,6 @@ export const legacyAnalytics = (): MiddlewareHandler => {
         endpoint,
         method,
         status,
-        usageResult,
-        resendApiKey: RESEND_API_KEY,
         polarAccessToken: POLAR_ACCESS_TOKEN,
         polarServer: POLAR_SERVER,
       })

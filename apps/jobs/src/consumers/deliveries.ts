@@ -1,4 +1,5 @@
 import { env } from "cloudflare:workers";
+import { getReachedUsageAlert } from "@marble/billing";
 import { createRecordId } from "@marble/db/id";
 import { webhookDelivery, webhookDeliveryAttempt } from "@marble/db/schema";
 import { buildWebhookPayload, serializeEventType } from "@marble/events";
@@ -9,6 +10,7 @@ import { buildWebhookRequestBody } from "@/lib/formats";
 import { signPayload } from "@/lib/signing";
 import {
   checkWebhookUsage,
+  countWebhookUsage,
   recordWebhookUsage,
   sendWebhookUsageAlert,
 } from "@/lib/usage";
@@ -130,9 +132,9 @@ async function processDelivery(db: DbClient, deliveryId: string) {
         await sendWebhookUsageAlert(db, {
           resendApiKey: env.RESEND_API_KEY,
           workspaceId: delivery.workspaceId,
-          kind: "exhausted",
+          kind: "paused",
           usageAmount: usage.currentUsage,
-          limitAmount: usage.limit,
+          meter: usage.meter,
           period: usage.period,
           plan: usage.plan,
         });
@@ -285,17 +287,27 @@ async function processDelivery(db: DbClient, deliveryId: string) {
       responseReceivedAt
     );
 
-    if (transition.count > 0 && !delivery.isTest) {
+    // Test deliveries skip the usage check, so `usage` is null for them.
+    if (transition.count > 0 && usage) {
       try {
         await recordWebhookUsage(db, delivery.workspaceId, delivery.url);
 
-        if (usage?.alertKind) {
+        // Recount rather than add one: parallel deliveries record usage
+        // while this one is in flight. The alert record keeps each kind to
+        // one email per period.
+        const used = await countWebhookUsage(
+          db,
+          delivery.workspaceId,
+          usage.period
+        );
+        const kind = getReachedUsageAlert(usage.meter, used);
+        if (kind) {
           await sendWebhookUsageAlert(db, {
             resendApiKey: env.RESEND_API_KEY,
             workspaceId: delivery.workspaceId,
-            kind: usage.alertKind,
-            usageAmount: usage.currentUsage + 1,
-            limitAmount: usage.limit,
+            kind,
+            usageAmount: used,
+            meter: usage.meter,
             period: usage.period,
             plan: usage.plan,
           });

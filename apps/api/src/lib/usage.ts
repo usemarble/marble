@@ -1,15 +1,21 @@
 import {
   type BillingPeriod,
+  getCrossedUsageAlert,
+  getUsageMeter,
   hasHigherPlan,
   type PlanType,
+  type UsageAlertKind,
+  type UsageMeter,
   type WorkspaceLimits,
 } from "@marble/billing";
 import {
   findWorkspaceLimits,
   loadWorkspaceLimits,
 } from "@marble/billing/server";
+import { createRecordId } from "@marble/db/id";
 import {
   member,
+  usageAlert,
   usageEvent,
   user,
   workspaceNotificationPreferences,
@@ -24,41 +30,27 @@ const USAGE_KEY_PREFIX = "usage:api";
 
 export interface UsageCheckResult {
   allowed: boolean;
+  /** Requests made before this one. */
   currentUsage: number;
-  limit: number;
-  percentage: number;
+  meter: UsageMeter;
   plan: PlanType;
-  /** When this limit resets, so alerts can name the date. */
-  periodEnd: Date;
-  thresholdCrossed?: 75 | 90 | 100;
+  period: BillingPeriod;
+  /** The alert this request crosses, sent whatever the response. */
+  alert?: UsageAlertKind;
 }
 
-/** `currentUsage` requests were made before this one. */
 function toUsageCheck(
   currentUsage: number,
   { plan, limits, period }: WorkspaceLimits
 ): UsageCheckResult {
-  const limit = limits.maxApiRequests;
-  const percentage = limit > 0 ? (currentUsage / limit) * 100 : 0;
-  const nextPercentage = limit > 0 ? ((currentUsage + 1) / limit) * 100 : 0;
-
-  let thresholdCrossed: 75 | 90 | 100 | undefined;
-  if (nextPercentage >= 100 && percentage < 100) {
-    thresholdCrossed = 100;
-  } else if (nextPercentage >= 90 && percentage < 90) {
-    thresholdCrossed = 90;
-  } else if (nextPercentage >= 75 && percentage < 75) {
-    thresholdCrossed = 75;
-  }
-
+  const meter = getUsageMeter(plan, limits.maxApiRequests);
   return {
-    allowed: currentUsage < limit,
+    allowed: currentUsage < meter.blockedAt,
     currentUsage,
-    limit,
-    percentage,
+    meter,
     plan,
-    periodEnd: period.end,
-    thresholdCrossed,
+    period,
+    alert: getCrossedUsageAlert(meter, currentUsage),
   };
 }
 
@@ -178,22 +170,41 @@ export async function getUsageAlertRecipients(
     );
 }
 
-export async function notifyApiUsageThreshold(
+export async function notifyApiUsageAlert(
   resendApiKey: string,
   db: DbClient,
   workspaceId: string,
-  threshold: 75 | 90 | 100,
-  currentUsage: number,
-  limit: number,
-  plan: PlanType,
-  periodEnd: Date
+  { alert, currentUsage, meter, plan, period }: UsageCheckResult
 ): Promise<void> {
+  if (!alert) {
+    return;
+  }
+
   const recipients = await getUsageAlertRecipients(db, workspaceId);
 
   if (recipients.length === 0) {
     console.warn(
       `[ApiUsage] No alertable owner or admin for workspace ${workspaceId}, skipping notification`
     );
+    return;
+  }
+
+  // Without Redis a failed request isn't counted, so the next one crosses the
+  // same threshold again. The record keeps it to one email per period.
+  const [reserved] = await db
+    .insert(usageAlert)
+    .values({
+      id: createRecordId(),
+      workspaceId,
+      type: "api_request",
+      kind: alert,
+      periodStart: period.start,
+      periodEnd: period.end,
+      emailSentTo: recipients.map((recipient) => recipient.email).join(", "),
+    })
+    .onConflictDoNothing()
+    .returning({ id: usageAlert.id });
+  if (!reserved) {
     return;
   }
 
@@ -207,16 +218,18 @@ export async function notifyApiUsageThreshold(
           ? (recipients[0]?.name ?? undefined)
           : undefined,
       feature: "api",
-      usageAmount: currentUsage,
-      limitAmount: limit,
+      usageAmount: currentUsage + 1,
+      limitAmount: meter.limit,
+      blockedAt: meter.blockedAt,
       workspaceId,
       canUpgrade: hasHigherPlan(plan),
-      resetsAt: periodEnd,
+      resetsAt: period.end,
     });
     console.log(
-      `[ApiUsage] Sent ${threshold}% threshold email to ${recipients.length} recipient(s) for workspace ${workspaceId}`
+      `[ApiUsage] Sent ${alert} usage email to ${recipients.length} recipient(s) for workspace ${workspaceId}`
     );
   } catch (error) {
+    await db.delete(usageAlert).where(eq(usageAlert.id, reserved.id));
     console.error("[ApiUsage] Failed to send threshold notification:", error);
   }
 }

@@ -6,7 +6,7 @@ import type { Context, MiddlewareHandler } from "hono";
 import type { DbClient } from "@/lib/db";
 import {
   checkApiUsage,
-  notifyApiUsageThreshold,
+  notifyApiUsageAlert,
   type UsageCheckResult,
 } from "@/lib/usage";
 import type { ApiKeyApp } from "@/types/env";
@@ -17,8 +17,6 @@ interface AnalyticsTaskParams {
   endpoint: string | null;
   method: string;
   status: number;
-  usageResult: UsageCheckResult | null;
-  resendApiKey?: string;
   polarAccessToken?: string;
   polarServer?: "production" | "sandbox";
   apiKeyType?: string;
@@ -30,8 +28,6 @@ export async function runAnalyticsTask({
   endpoint,
   method,
   status,
-  usageResult,
-  resendApiKey,
   polarAccessToken,
   polarServer,
   apiKeyType,
@@ -43,26 +39,6 @@ export async function runAnalyticsTask({
       workspaceId,
       endpoint,
     });
-
-    if (resendApiKey && usageResult?.thresholdCrossed) {
-      try {
-        await notifyApiUsageThreshold(
-          resendApiKey,
-          db,
-          workspaceId,
-          usageResult.thresholdCrossed,
-          usageResult.currentUsage + 1,
-          usageResult.limit,
-          usageResult.plan,
-          usageResult.periodEnd
-        );
-      } catch (usageError) {
-        console.error(
-          "[Analytics] Error sending usage threshold email:",
-          usageError
-        );
-      }
-    }
 
     let customerId = workspaceId;
     const foundWorkspace = await db.query.workspace.findFirst({
@@ -114,6 +90,31 @@ export async function runAnalyticsTask({
   } catch (err) {
     console.error("[Analytics] Error in analytics task:", err);
   }
+}
+
+/**
+ * Emails the alert a request crossed, whatever its response. The usage
+ * counter crosses each threshold once, so a failed request must not drop it.
+ */
+export function sendUsageAlert(
+  c: Context,
+  workspaceId: string,
+  usageResult: UsageCheckResult | null
+) {
+  const { RESEND_API_KEY } = c.env;
+  if (!(RESEND_API_KEY && usageResult?.alert)) {
+    return;
+  }
+  c.executionCtx?.waitUntil(
+    notifyApiUsageAlert(
+      RESEND_API_KEY,
+      c.get("db"),
+      workspaceId,
+      usageResult
+    ).catch((error) => {
+      console.error("[Analytics] Error sending usage threshold email:", error);
+    })
+  );
 }
 
 async function checkUsage(
@@ -186,7 +187,11 @@ export const analytics = (): MiddlewareHandler<ApiKeyApp> => {
 
     await next();
 
-    const { RESEND_API_KEY, POLAR_ACCESS_TOKEN, POLAR_SERVER } = c.env;
+    if (workspaceId) {
+      sendUsageAlert(c, workspaceId, usageResult);
+    }
+
+    const { POLAR_ACCESS_TOKEN, POLAR_SERVER } = c.env;
 
     const apiKeyType = c.get("apiKeyType");
     const status = c.res.status ?? 200;
@@ -206,8 +211,6 @@ export const analytics = (): MiddlewareHandler<ApiKeyApp> => {
         endpoint,
         method,
         status,
-        usageResult,
-        resendApiKey: RESEND_API_KEY,
         polarAccessToken: POLAR_ACCESS_TOKEN,
         polarServer: POLAR_SERVER,
         apiKeyType,
