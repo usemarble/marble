@@ -1,21 +1,12 @@
 import { ongoingSubscriptionFilter } from "@marble/auth/subscription";
-import { getWorkspacePlan, resolveLimits } from "@marble/billing";
+import {
+  findEntitledSubscription,
+  getWorkspacePlan,
+  resolveLimits,
+} from "@marble/billing";
 import type { DbClient } from "@marble/db";
 import { invitation, member, subscription, workspace } from "@marble/db/schema";
-import { and, asc, count, desc, eq, gt, inArray, or } from "drizzle-orm";
-
-/** Candidates for paid access; billing existence is checked separately below. */
-function activeSubscriptionFilter() {
-  return or(
-    eq(subscription.status, "active"),
-    eq(subscription.status, "trialing"),
-    and(
-      eq(subscription.status, "canceled"),
-      eq(subscription.cancelAtPeriodEnd, true),
-      gt(subscription.currentPeriodEnd, new Date())
-    )
-  );
-}
+import { and, asc, count, desc, eq, inArray } from "drizzle-orm";
 
 /**
  * Every workspace the user belongs to, newest first. This is what the
@@ -46,10 +37,15 @@ export async function listWorkspaces(ctx: { db: DbClient }, userId: string) {
         timezone: true,
       },
       with: {
+        // Every candidate, newest first: billing picks the one that grants
+        // access the same way enforcement does.
         subscriptions: {
-          where: activeSubscriptionFilter(),
+          where: inArray(subscription.status, [
+            "active",
+            "trialing",
+            "canceled",
+          ]),
           orderBy: desc(subscription.createdAt),
-          limit: 1,
           columns: {
             id: true,
             status: true,
@@ -91,7 +87,7 @@ export async function listWorkspaces(ctx: { db: DbClient }, userId: string) {
   );
 
   return rows.map(({ subscriptions, limitOverride, ...found }) => {
-    const activeSubscription = subscriptions.at(0) ?? null;
+    const activeSubscription = findEntitledSubscription(subscriptions);
     const plan = getWorkspacePlan(activeSubscription);
     return {
       ...found,

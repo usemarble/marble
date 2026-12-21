@@ -42,7 +42,8 @@ async function createWorkspace(createdAt = new Date()) {
 async function subscribe(
   workspaceId: string,
   plan: "hobby" | "pro",
-  period: { start: Date; end: Date }
+  period: { start: Date; end: Date },
+  row: { status?: "active" | "canceled"; createdAt?: Date } = {}
 ) {
   const userId = createRecordId();
   await testDb.db.insert(user).values({
@@ -56,8 +57,9 @@ async function subscribe(
     userId,
     workspaceId,
     plan,
-    status: "active",
+    status: row.status ?? "active",
     cancelAtPeriodEnd: false,
+    createdAt: row.createdAt,
     currentPeriodStart: period.start,
     currentPeriodEnd: period.end,
     polarId: `polar-${createRecordId()}`,
@@ -114,6 +116,24 @@ describe("loadWorkspaceLimits", () => {
     expect(found.limits).toEqual(PLAN_LIMITS.free);
   });
 
+  it("keeps an older paid subscription a newer canceled one no longer covers", async () => {
+    const workspaceId = await createWorkspace();
+    const now = new Date();
+    const period = {
+      start: new Date(now.getTime() - 5 * DAY),
+      end: new Date(now.getTime() + 25 * DAY),
+    };
+    await subscribe(workspaceId, "pro", period);
+    await subscribe(workspaceId, "hobby", period, {
+      status: "canceled",
+      createdAt: new Date(now.getTime() + 1000),
+    });
+
+    const found = await loadWorkspaceLimits(testDb.db, workspaceId, now);
+
+    expect(found.plan).toBe("pro");
+  });
+
   it("refuses a negative limit", async () => {
     const workspaceId = await createWorkspace();
 
@@ -162,6 +182,23 @@ describe("findWorkspaceLimits", () => {
     await subscribe(workspaceId, "pro", {
       start: new Date(now.getTime() - 30 * DAY),
       end: new Date(now.getTime() + 10_000),
+    });
+
+    await findWorkspaceLimits({ db: testDb.db, redis }, workspaceId);
+
+    const ttl = await redis.ttl(`limits:${workspaceId}`);
+    expect(ttl).toBeGreaterThan(0);
+    expect(ttl).toBeLessThanOrEqual(10);
+    await clearWorkspaceLimits(redis, workspaceId);
+  });
+
+  it("never caches an override past its expiry", async () => {
+    const workspaceId = await createWorkspace();
+    await testDb.db.insert(workspaceLimitOverride).values({
+      workspaceId,
+      maxApiRequests: 0,
+      reason: "Paused for ten seconds",
+      expiresAt: new Date(Date.now() + 10_000),
     });
 
     await findWorkspaceLimits({ db: testDb.db, redis }, workspaceId);

@@ -149,6 +149,23 @@ export function isSubscriptionActive(
 }
 
 /**
+ * The newest subscription that grants paid access right now, or `null`.
+ *
+ * Duplicate subscriptions do happen (concurrent checkouts, changes made in
+ * Polar directly), so a newer row that no longer grants access must not hide
+ * an older one that still does. Pass rows newest first.
+ */
+export function findEntitledSubscription<
+  T extends {
+    status?: string;
+    cancelAtPeriodEnd?: boolean;
+    currentPeriodEnd?: string | Date | null;
+  },
+>(newestFirst: readonly T[], now: Date = new Date()): T | null {
+  return newestFirst.find((row) => isSubscriptionActive(row, now)) ?? null;
+}
+
+/**
  * Resolves the active billing plan for a workspace subscription.
  */
 export function getWorkspacePlan(

@@ -109,6 +109,43 @@ describe("workspaces.list", () => {
     });
   });
 
+  it("keeps an older paid subscription a newer canceled one no longer covers", async () => {
+    const owner = await seedUser(testDb.db);
+    const home = await seedWorkspace(testDb.db, owner.id);
+    const row = {
+      userId: owner.id,
+      workspaceId: home.id,
+      cancelAtPeriodEnd: false,
+      currentPeriodStart: new Date(Date.now() - 86_400_000),
+      currentPeriodEnd: new Date(Date.now() + 86_400_000),
+    };
+    await testDb.db.insert(subscription).values([
+      {
+        ...row,
+        id: createRecordId(),
+        polarId: createRecordId(),
+        plan: "pro",
+        status: "active",
+        createdAt: new Date(Date.now() - 60_000),
+      },
+      {
+        ...row,
+        id: createRecordId(),
+        polarId: createRecordId(),
+        plan: "hobby",
+        status: "canceled",
+      },
+    ]);
+
+    const [entry] = await clientFor(owner).list();
+
+    expect(entry).toMatchObject({
+      plan: "pro",
+      limits: PLAN_LIMITS.pro,
+      subscription: { plan: "pro", activePlan: "pro" },
+    });
+  });
+
   it("is empty for a user with no workspace", async () => {
     expect(await clientFor(await seedUser(testDb.db)).list()).toEqual([]);
   });
