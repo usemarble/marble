@@ -6,7 +6,7 @@ import type { Context, MiddlewareHandler } from "hono";
 import type { DbClient } from "@/lib/db";
 import {
   checkApiUsage,
-  notifyApiUsageThreshold,
+  notifyApiUsageAlert,
   type UsageCheckResult,
 } from "@/lib/usage";
 import type { ApiKeyApp } from "@/types/env";
@@ -44,18 +44,9 @@ export async function runAnalyticsTask({
       endpoint,
     });
 
-    if (resendApiKey && usageResult?.thresholdCrossed) {
+    if (resendApiKey && usageResult?.alert) {
       try {
-        await notifyApiUsageThreshold(
-          resendApiKey,
-          db,
-          workspaceId,
-          usageResult.thresholdCrossed,
-          usageResult.currentUsage + 1,
-          usageResult.limit,
-          usageResult.plan,
-          usageResult.periodEnd
-        );
+        await notifyApiUsageAlert(resendApiKey, db, workspaceId, usageResult);
       } catch (usageError) {
         console.error(
           "[Analytics] Error sending usage threshold email:",
