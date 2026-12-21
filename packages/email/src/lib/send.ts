@@ -129,13 +129,19 @@ export async function sendUsageLimitEmail(
     limitAmount: number;
   }
 ) {
-  return await resend.emails.send({
+  const { data, error } = await resend.emails.send({
     from: EMAIL_CONFIG.from,
     replyTo: EMAIL_CONFIG.replyTo,
     to: userEmail,
     subject: getUsageLimitSubject(props),
     react: UsageLimitEmail(props),
   });
+  // Resend reports a rejected send in its result. Callers record the alert
+  // before sending and only release that record when the send throws.
+  if (error) {
+    throw new Error(`Resend rejected the usage email: ${error.message}`);
+  }
+  return data;
 }
 
 export async function sendFounderEmail(

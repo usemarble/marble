@@ -24,11 +24,18 @@ let testDb: TestDatabase;
 
 const mocks = vi.hoisted(() => ({
   sendUsageLimitEmail: vi.fn<typeof sendUsageLimitEmail>(),
+  resendSend: vi.fn(async () => ({ data: { id: "sent" }, error: null })),
 }));
-vi.mock("@marble/email", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@marble/email")>()),
-  sendUsageLimitEmail: mocks.sendUsageLimitEmail,
+vi.mock("resend", () => ({
+  Resend: class {
+    emails = { send: mocks.resendSend };
+  },
 }));
+vi.mock("@marble/email", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@marble/email")>();
+  mocks.sendUsageLimitEmail = vi.fn(actual.sendUsageLimitEmail);
+  return { ...actual, sendUsageLimitEmail: mocks.sendUsageLimitEmail };
+});
 vi.mock("@/lib/db", async () => {
   const { createMiddleware } = await import("hono/factory");
   return {
@@ -191,6 +198,20 @@ describe("monthly API request limits", () => {
       expect.anything(),
       expect.objectContaining({ usageAmount: 27_500, blockedAt: 27_500 })
     );
+  });
+
+  it("tries the email again when Resend rejects it", async () => {
+    const f = await fixture("hobby", 27_499, { redis: false });
+    mocks.resendSend.mockResolvedValueOnce({
+      data: null,
+      error: { message: "Too many requests" },
+    } as never);
+
+    await f.request("/v1/posts/missing");
+    await f.request("/v1/posts/missing");
+    await f.request("/v1/posts/missing");
+
+    expect(mocks.resendSend).toHaveBeenCalledTimes(2);
   });
 
   it("pauses a free workspace at its limit", async () => {
