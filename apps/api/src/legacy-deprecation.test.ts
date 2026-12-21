@@ -87,7 +87,7 @@ function request(path: string, method = "GET") {
 
 const expectedLegacyHeaders = {
   Deprecation: "@1792281600",
-  Sunset: "Sun, 31 Jan 2027 00:00:00 GMT",
+  Sunset: "Mon, 04 Jan 2027 00:00:00 GMT",
   Link: '<https://docs.marblecms.com/api/migrate-to-api-keys>; rel="deprecation"',
   "Access-Control-Expose-Headers": "Deprecation, Sunset, Link",
   "Access-Control-Allow-Origin": "*",

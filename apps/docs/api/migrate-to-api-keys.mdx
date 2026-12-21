@@ -1,11 +1,11 @@
 ---
 title: "Migrate to API keys"
-description: "Replace legacy workspace-ID URLs with scoped public API keys before January 31, 2027."
+description: "Replace legacy workspace-ID URLs with scoped public API keys before January 4, 2027."
 ---
 
 Move integrations that use `/v1/<workspace-id>/...` or `/<workspace-id>/...` to API key authentication.
 These legacy URLs were deprecated on **October 18, 2026**.
-Their sunset is **January 31, 2027 at 00:00 UTC**. Migrate before this date to keep your integration working.
+Their sunset is **January 4, 2027 at 00:00 UTC**. Migrate before this date to keep your integration working.
 
 ## Create a public read key
 
@@ -128,6 +128,6 @@ Legacy responses include these headers, which cross-origin browser fetches can a
 
 ```http
 Deprecation: @1792281600
-Sunset: Sun, 31 Jan 2027 00:00:00 GMT
+Sunset: Mon, 04 Jan 2027 00:00:00 GMT
 Link: <https://docs.marblecms.com/api/migrate-to-api-keys>; rel="deprecation"
 ```

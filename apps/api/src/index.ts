@@ -128,7 +128,7 @@ app.get("/exports/:id/download", dbMiddleware, exportDownload);
 
 const LEGACY_DEPRECATION_HEADERS = {
   Deprecation: "@1792281600",
-  Sunset: "Sun, 31 Jan 2027 00:00:00 GMT",
+  Sunset: "Mon, 04 Jan 2027 00:00:00 GMT",
   Link: '<https://docs.marblecms.com/api/migrate-to-api-keys>; rel="deprecation"',
 };
 
