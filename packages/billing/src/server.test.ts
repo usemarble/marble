@@ -8,7 +8,7 @@ import {
 import { createTestDatabase, type TestDatabase } from "@marble/db/testing";
 import { Redis } from "@upstash/redis";
 import { eq } from "drizzle-orm";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { PLAN_LIMITS } from "./plans";
 import {
   clearWorkspaceLimits,
@@ -192,21 +192,26 @@ describe("findWorkspaceLimits", () => {
     await clearWorkspaceLimits(redis, workspaceId);
   });
 
-  it("drops a period that ends within the second once it ends", async () => {
+  it("caches a period ending within the second only until it ends", async () => {
     const workspaceId = await createWorkspace();
     const now = new Date();
-    const end = new Date(now.getTime() + 700);
     await subscribe(workspaceId, "pro", {
       start: new Date(now.getTime() - 30 * DAY),
-      end,
+      end: new Date(now.getTime() + 700),
     });
 
-    await findWorkspaceLimits({ db: testDb.db, redis }, workspaceId);
-    await new Promise((resolve) =>
-      setTimeout(resolve, end.getTime() - Date.now() + 100)
-    );
+    // Hold the clock so a slow lookup cannot use up the 700 ms.
+    vi.useFakeTimers({ toFake: ["Date"], now });
+    try {
+      await findWorkspaceLimits({ db: testDb.db, redis }, workspaceId);
+    } finally {
+      vi.useRealTimers();
+    }
 
-    expect(await redis.exists(`limits:${workspaceId}`)).toBe(0);
+    const ttl = await redis.pttl(`limits:${workspaceId}`);
+    expect(ttl).toBeGreaterThan(0);
+    expect(ttl).toBeLessThanOrEqual(700);
+    await clearWorkspaceLimits(redis, workspaceId);
   });
 
   it("never caches an override past its expiry", async () => {
