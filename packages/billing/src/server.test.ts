@@ -156,6 +156,22 @@ describe("findWorkspaceLimits", () => {
     await clearWorkspaceLimits(redis, workspaceId);
   });
 
+  it("never caches a billing period past its end", async () => {
+    const workspaceId = await createWorkspace();
+    const now = new Date();
+    await subscribe(workspaceId, "pro", {
+      start: new Date(now.getTime() - 30 * DAY),
+      end: new Date(now.getTime() + 10_000),
+    });
+
+    await findWorkspaceLimits({ db: testDb.db, redis }, workspaceId);
+
+    const ttl = await redis.ttl(`limits:${workspaceId}`);
+    expect(ttl).toBeGreaterThan(0);
+    expect(ttl).toBeLessThanOrEqual(10);
+    await clearWorkspaceLimits(redis, workspaceId);
+  });
+
   it("falls back to the database when Redis is down", async () => {
     const workspaceId = await createWorkspace();
     const down = new Redis({ url: "http://localhost:1", token: "none" });

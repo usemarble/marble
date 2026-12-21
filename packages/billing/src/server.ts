@@ -58,6 +58,20 @@ const limitsKey = (workspaceId: string) => `limits:${workspaceId}`;
  */
 const TTL_SECONDS = 60;
 
+/**
+ * Never cache a period past its end: the API re-seeds its usage counter from
+ * the cached period when the counter expires at the period boundary, and a
+ * stale period would count last month's requests against the new one. A
+ * period that has already ended (a renewal webhook running late) is held for
+ * a second, so it is reread at most that often.
+ */
+function ttlFor({ period }: WorkspaceLimits, now: Date) {
+  const untilPeriodEnd = Math.floor(
+    (period.end.getTime() - now.getTime()) / 1000
+  );
+  return Math.max(1, Math.min(TTL_SECONDS, untilPeriodEnd));
+}
+
 /** Redis stores the period's dates as ISO strings. */
 type CachedLimits = Omit<WorkspaceLimits, "period"> & {
   period: { start: string; end: string };
@@ -87,9 +101,10 @@ export async function findWorkspaceLimits(
     console.error(`[Billing] GET failed for ${key}:`, error);
   }
 
-  const limits = await loadWorkspaceLimits(db, workspaceId);
+  const now = new Date();
+  const limits = await loadWorkspaceLimits(db, workspaceId, now);
   try {
-    await redis.set(key, limits, { ex: TTL_SECONDS });
+    await redis.set(key, limits, { ex: ttlFor(limits, now) });
   } catch (error) {
     console.error(`[Billing] SET failed for ${key}:`, error);
   }
