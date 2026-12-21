@@ -11,12 +11,14 @@ import { findEntitledSubscription, getWorkspacePlan } from "./plans";
 
 /**
  * What a workspace may use right now, and the moment that answer next changes
- * on its own: the end of the usage period or an override's expiry.
+ * on its own: the end of the usage period or an override's expiry. Without an
+ * explicit `at`, "now" is read after the query returns, so a slow lookup that
+ * crosses a period boundary still resolves the new period.
  */
 async function readWorkspaceLimits(
   db: DbClient,
   workspaceId: string,
-  now: Date
+  at?: Date
 ): Promise<{ limits: WorkspaceLimits; changesAt: Date }> {
   const found = await db.query.workspace.findFirst({
     where: eq(workspace.id, workspaceId),
@@ -37,6 +39,7 @@ async function readWorkspaceLimits(
     },
   });
 
+  const now = at ?? new Date();
   const entitled = findEntitledSubscription(found?.subscriptions ?? [], now);
   const plan = getWorkspacePlan(entitled, now);
   const override = found?.limitOverride;
@@ -59,7 +62,7 @@ async function readWorkspaceLimits(
 export async function loadWorkspaceLimits(
   db: DbClient,
   workspaceId: string,
-  now: Date = new Date()
+  now?: Date
 ): Promise<WorkspaceLimits> {
   return (await readWorkspaceLimits(db, workspaceId, now)).limits;
 }
@@ -117,11 +120,7 @@ export async function findWorkspaceLimits(
     console.error(`[Billing] GET failed for ${key}:`, error);
   }
 
-  const { limits, changesAt } = await readWorkspaceLimits(
-    db,
-    workspaceId,
-    new Date()
-  );
+  const { limits, changesAt } = await readWorkspaceLimits(db, workspaceId);
   try {
     await redis.set(key, limits, { ex: ttlUntil(changesAt) });
   } catch (error) {
