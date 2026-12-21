@@ -130,9 +130,9 @@ async function processDelivery(db: DbClient, deliveryId: string) {
         await sendWebhookUsageAlert(db, {
           resendApiKey: env.RESEND_API_KEY,
           workspaceId: delivery.workspaceId,
-          kind: "exhausted",
+          kind: "paused",
           usageAmount: usage.currentUsage,
-          limitAmount: usage.limit,
+          meter: usage.meter,
           period: usage.period,
           plan: usage.plan,
         });
@@ -295,7 +295,7 @@ async function processDelivery(db: DbClient, deliveryId: string) {
             workspaceId: delivery.workspaceId,
             kind: usage.alertKind,
             usageAmount: usage.currentUsage + 1,
-            limitAmount: usage.limit,
+            meter: usage.meter,
             period: usage.period,
             plan: usage.plan,
           });

@@ -1,6 +1,8 @@
 import { createRecordId } from "@marble/db/id";
 import {
   member,
+  subscription,
+  usageAlert,
   usageEvent,
   user,
   webhookDelivery,
@@ -554,6 +556,68 @@ describe("webhook endpoint outcomes", () => {
     );
     expect(message.ack).toHaveBeenCalledOnce();
   });
+
+  it.each([
+    { used: 499, delivered: true, kind: "exhausted" },
+    { used: 549, delivered: true, kind: "paused" },
+    { used: 550, delivered: false, kind: "paused" },
+  ])(
+    "serves a Hobby workspace up to its 10% grace ($used used)",
+    async ({ used, delivered, kind }) => {
+      const f = await fixture();
+      const userId = createRecordId();
+      const email = `${userId}@test.invalid`;
+      await testDb.db.insert(user).values({
+        id: userId,
+        name: "Owner",
+        email,
+        emailVerified: true,
+      });
+      await testDb.db
+        .insert(member)
+        .values({ organizationId: f.workspaceId, userId, role: "owner" });
+      await testDb.db.insert(subscription).values({
+        id: createRecordId(),
+        userId,
+        workspaceId: f.workspaceId,
+        plan: "hobby",
+        status: "active",
+        cancelAtPeriodEnd: false,
+        currentPeriodStart: new Date("2026-01-01T00:00:00.000Z"),
+        currentPeriodEnd: new Date("2027-01-01T00:00:00.000Z"),
+        polarId: `polar-${createRecordId()}`,
+      });
+      await testDb.db.insert(usageEvent).values(
+        Array.from({ length: used }, () => ({
+          type: "webhook_delivery" as const,
+          workspaceId: f.workspaceId,
+        }))
+      );
+      mocks.fetch.mockResolvedValue(new Response(null, { status: 204 }));
+
+      await f.deliver();
+
+      expect(await f.delivery()).toMatchObject({
+        status: delivered ? "success" : "failed",
+      });
+      expect(mocks.sendUsageLimitEmail).toHaveBeenCalledExactlyOnceWith(
+        expect.anything(),
+        expect.objectContaining({
+          userEmail: [email],
+          usageAmount: delivered ? used + 1 : used,
+          limitAmount: 500,
+          blockedAt: 550,
+          canUpgrade: true,
+        })
+      );
+      expect(
+        await testDb.db.query.usageAlert.findMany({
+          columns: { kind: true },
+          where: eq(usageAlert.workspaceId, f.workspaceId),
+        })
+      ).toEqual([{ kind }]);
+    }
+  );
 
   it("skips normal deliveries to a disabled endpoint", async () => {
     const f = await fixture({}, { enabled: false });

@@ -16,12 +16,6 @@ export const WEBHOOK_DELIVERY_LEASE_MS = WEBHOOK_DELIVERY_TIMEOUT_MS + 30_000;
 // comparison from raw API request rows.
 export const API_REQUEST_RETENTION_DAYS = 60;
 
-export const USAGE_ALERT_THRESHOLDS = {
-  warning: 75,
-  critical: 90,
-  exhausted: 100,
-} as const;
-
 export const MARBLE_COLOR = 5_786_879;
 export const MARBLE_AVATAR_URL = "https://marblecms.com/logo.svg";
 
