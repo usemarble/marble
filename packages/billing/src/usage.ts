@@ -28,13 +28,10 @@ export function getUsageMeter(plan: PlanType, limit: number): UsageMeter {
   };
 }
 
-/**
- * The alert that one more use crosses, given `used` so far. Highest first, so
- * on a plan without grace reaching the limit is "paused", not "exhausted".
- */
-export function getCrossedUsageAlert(
+/** The highest alert `usage` has reached, if any. */
+export function getReachedUsageAlert(
   { limit, blockedAt }: UsageMeter,
-  used: number
+  usage: number
 ): UsageAlertKind | undefined {
   const thresholds: [UsageAlertKind, number][] = [
     ["paused", blockedAt],
@@ -42,5 +39,17 @@ export function getCrossedUsageAlert(
     ["critical", limit * 0.9],
     ["warning", limit * 0.75],
   ];
-  return thresholds.find(([, at]) => used < at && used + 1 >= at)?.[0];
+  return thresholds.find(([, at]) => usage >= at)?.[0];
+}
+
+/**
+ * The alert that one more use crosses, given `used` so far. On a plan without
+ * grace, reaching the limit is "paused", not "exhausted".
+ */
+export function getCrossedUsageAlert(
+  meter: UsageMeter,
+  used: number
+): UsageAlertKind | undefined {
+  const reached = getReachedUsageAlert(meter, used + 1);
+  return reached === getReachedUsageAlert(meter, used) ? undefined : reached;
 }

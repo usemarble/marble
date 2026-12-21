@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { getCrossedUsageAlert, getUsageMeter } from "./usage";
+import {
+  getCrossedUsageAlert,
+  getReachedUsageAlert,
+  getUsageMeter,
+} from "./usage";
 
 describe("getUsageMeter", () => {
   it("blocks free at the limit and paid plans past their grace", () => {
@@ -44,5 +48,16 @@ describe("getCrossedUsageAlert", () => {
 
   it("pauses a plan without grace the moment it reaches the limit", () => {
     expect(getCrossedUsageAlert(getUsageMeter("free", 100), 99)).toBe("paused");
+  });
+});
+
+describe("getReachedUsageAlert", () => {
+  const hobby = getUsageMeter("hobby", 25_000);
+
+  it("names the highest alert usage has reached", () => {
+    expect(getReachedUsageAlert(hobby, 18_000)).toBeUndefined();
+    expect(getReachedUsageAlert(hobby, 18_750)).toBe("warning");
+    expect(getReachedUsageAlert(hobby, 26_000)).toBe("exhausted");
+    expect(getReachedUsageAlert(hobby, 30_000)).toBe("paused");
   });
 });
