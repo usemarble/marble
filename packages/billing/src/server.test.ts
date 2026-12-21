@@ -200,18 +200,29 @@ describe("findWorkspaceLimits", () => {
       end: new Date(now.getTime() + 700),
     });
 
+    // Record the write instead of reading the TTL back: Redis counts the
+    // entry down on its own clock, which the test cannot hold still.
+    const set = vi.fn().mockResolvedValue("OK");
+    const cache = { get: vi.fn().mockResolvedValue(null), set, del: vi.fn() };
+
     // Hold the clock so a slow lookup cannot use up the 700 ms.
     vi.useFakeTimers({ toFake: ["Date"], now });
     try {
-      await findWorkspaceLimits({ db: testDb.db, redis }, workspaceId);
+      await findWorkspaceLimits(
+        { db: testDb.db, redis: cache as unknown as Redis },
+        workspaceId
+      );
     } finally {
       vi.useRealTimers();
     }
 
-    const ttl = await redis.pttl(`limits:${workspaceId}`);
-    expect(ttl).toBeGreaterThan(0);
-    expect(ttl).toBeLessThanOrEqual(700);
-    await clearWorkspaceLimits(redis, workspaceId);
+    expect(set).toHaveBeenCalledWith(
+      `limits:${workspaceId}`,
+      expect.anything(),
+      {
+        px: 700,
+      }
+    );
   });
 
   it("never caches an override past its expiry", async () => {
