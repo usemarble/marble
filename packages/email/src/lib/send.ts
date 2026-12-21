@@ -3,7 +3,11 @@ import { ExportReadyEmail } from "../emails/export-ready";
 import { FounderEmail } from "../emails/founder";
 import { InviteUserEmail } from "../emails/invite";
 import { ResetPasswordEmail } from "../emails/reset";
-import { UsageLimitEmail } from "../emails/usage-limit";
+import {
+  getUsageLimitSubject,
+  UsageLimitEmail,
+  type UsageLimitEmailProps,
+} from "../emails/usage-limit";
 import { VerifyUserEmail } from "../emails/verify";
 import {
   WebhookFailureEmail,
@@ -117,47 +121,20 @@ export async function sendUsageLimitEmail(
   resend: Resend,
   {
     userEmail,
-    userName,
-    featureName = "Webhooks",
-    usageAmount,
-    limitAmount,
-    workspaceId,
-    canUpgrade,
-    resetsAt,
-  }: {
+    ...props
+  }: Omit<UsageLimitEmailProps, "usageAmount" | "limitAmount"> & {
     /** One address, or several to notify together. */
     userEmail: string | string[];
-    userName?: string;
-    featureName?: string;
     usageAmount: number;
     limitAmount: number;
-    workspaceId?: string;
-    canUpgrade?: boolean;
-    /** A Date, not a string: see `resetsAt` on UsageLimitEmailProps. */
-    resetsAt?: Date;
   }
 ) {
-  const reached =
-    Number.isFinite(limitAmount) &&
-    limitAmount > 0 &&
-    usageAmount >= limitAmount;
-
   return await resend.emails.send({
     from: EMAIL_CONFIG.from,
     replyTo: EMAIL_CONFIG.replyTo,
     to: userEmail,
-    subject: reached
-      ? `You've reached your ${featureName} limit`
-      : `You're approaching your ${featureName} limit`,
-    react: UsageLimitEmail({
-      userName,
-      featureName,
-      usageAmount,
-      limitAmount,
-      workspaceId,
-      canUpgrade,
-      resetsAt,
-    }),
+    subject: getUsageLimitSubject(props),
+    react: UsageLimitEmail(props),
   });
 }
 

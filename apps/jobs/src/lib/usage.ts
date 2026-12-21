@@ -209,7 +209,7 @@ export async function sendWebhookUsageAlert(
         recipients.length === 1
           ? (recipients[0]?.name ?? undefined)
           : undefined,
-      featureName: "Webhook Events",
+      feature: "webhooks",
       usageAmount,
       limitAmount,
       workspaceId,

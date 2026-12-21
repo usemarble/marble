@@ -206,7 +206,7 @@ export async function notifyApiUsageThreshold(
         recipients.length === 1
           ? (recipients[0]?.name ?? undefined)
           : undefined,
-      featureName: "API Requests",
+      feature: "api",
       usageAmount: currentUsage,
       limitAmount: limit,
       workspaceId,

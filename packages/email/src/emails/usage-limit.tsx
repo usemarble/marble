@@ -17,11 +17,42 @@ import { EmailButton } from "../components/button";
 import { EmailFooter } from "../components/footer";
 import { EMAIL_CONFIG } from "../lib/config";
 
-interface UsageLimitEmailProps {
+export type UsageFeature = "api" | "webhooks";
+
+const FEATURE_NAMES: Record<
+  UsageFeature,
+  { title: string; unit: string; overHeading: string; pausedHeading: string }
+> = {
+  api: {
+    title: "API Requests",
+    unit: "API requests",
+    overHeading: "API request limit reached",
+    pausedHeading: "API requests paused",
+  },
+  webhooks: {
+    title: "Webhook Events",
+    unit: "webhook events",
+    overHeading: "Webhook event limit reached",
+    pausedHeading: "Webhook deliveries paused",
+  },
+};
+
+/**
+ * Where usage stands. "over" means past the plan's limit but still inside the
+ * grace buffer, so nothing is blocked yet; "paused" means blocked.
+ */
+type UsageState = "approaching" | "over" | "paused";
+
+export interface UsageLimitEmailProps {
   userName?: string;
-  featureName?: string;
+  feature?: UsageFeature;
   usageAmount?: number;
   limitAmount?: number;
+  /**
+   * The usage at which the workspace is blocked: the limit plus the plan's
+   * grace buffer. Defaults to the limit, for plans without a buffer.
+   */
+  blockedAt?: number;
   workspaceId?: string;
   /**
    * Whether the workspace has a plan it can move up to. False on the top plan,
@@ -39,6 +70,28 @@ interface UsageLimitEmailProps {
   resetsAt?: Date;
 }
 
+function isValidLimit(limit: number): boolean {
+  return Number.isFinite(limit) && limit > 0;
+}
+
+/** Derived from the numbers, so the copy can never disagree with them. */
+function getUsageState(
+  usage: number,
+  limit: number,
+  blockedAt: number
+): UsageState {
+  if (!isValidLimit(limit)) {
+    return "approaching";
+  }
+  if (usage >= blockedAt) {
+    return "paused";
+  }
+  if (usage >= limit) {
+    return "over";
+  }
+  return "approaching";
+}
+
 function formatResetDate(resetsAt?: Date): string | null {
   if (!resetsAt || Number.isNaN(resetsAt.getTime())) {
     return null;
@@ -52,17 +105,6 @@ function formatResetDate(resetsAt?: Date): string | null {
   });
 }
 
-/**
- * Lowercases a feature name for use mid-sentence, leaving acronyms alone so
- * "API Requests" reads as "API requests" rather than "api requests".
- */
-function toMidSentence(name: string): string {
-  return name
-    .split(" ")
-    .map((word) => (word === word.toUpperCase() ? word : word.toLowerCase()))
-    .join(" ");
-}
-
 function formatNumber(num: number): string {
   if (num >= 1_000_000) {
     return `${(num / 1_000_000).toFixed(1)}M`;
@@ -70,14 +112,85 @@ function formatNumber(num: number): string {
   if (num >= 1000) {
     return `${(num / 1000).toFixed(1)}K`;
   }
-  return num.toLocaleString();
+  return num.toLocaleString("en-US");
+}
+
+function formatCount(num: number): string {
+  return num.toLocaleString("en-US");
+}
+
+export function getUsageLimitSubject({
+  feature = "api",
+  usageAmount = 0,
+  limitAmount = 0,
+  blockedAt = limitAmount,
+}: UsageLimitEmailProps): string {
+  const { title, unit } = FEATURE_NAMES[feature];
+  switch (getUsageState(usageAmount, limitAmount, blockedAt)) {
+    case "paused":
+      return feature === "api"
+        ? "API requests to your workspace are paused"
+        : "Webhook deliveries to your workspace are paused";
+    case "over":
+      return `You've used all ${formatCount(limitAmount)} ${unit}`;
+    default:
+      return `You're approaching your ${title} limit`;
+  }
+}
+
+/** The paragraph above the usage box once the limit is reached. */
+function getLimitReachedCopy(
+  state: "over" | "paused",
+  feature: UsageFeature,
+  limit: number,
+  blockedAt: number,
+  resetDate: string | null
+): string {
+  const { unit } = FEATURE_NAMES[feature];
+  const until = resetDate
+    ? `until ${resetDate}`
+    : "until your next billing period starts";
+  const allUsed = `Your workspace has used all ${formatCount(limit)} ${unit} included this billing period.`;
+
+  if (state === "over") {
+    return feature === "api"
+      ? `${allUsed} So your site doesn't go down, we'll keep serving requests up to ${formatCount(blockedAt)}. After that, requests are blocked ${until}.`
+      : `${allUsed} So your integrations keep working, we'll keep delivering events up to ${formatCount(blockedAt)}. After that, deliveries are paused ${until}.`;
+  }
+
+  const buffer = Math.round(((blockedAt - limit) / limit) * 100);
+  const used =
+    buffer > 0
+      ? `Your workspace has used ${formatCount(blockedAt)} ${unit}: its ${formatCount(limit)} plus the ${buffer}% buffer.`
+      : allUsed;
+
+  return feature === "api"
+    ? `${used} Requests now get a 429 error ${until}${resetDate ? ", when the count resets" : ""}.`
+    : `${used} Webhook deliveries are paused ${until}. Events that happen while deliveries are paused won't be delivered.`;
+}
+
+function getNextStepCopy(
+  state: "over" | "paused",
+  feature: UsageFeature,
+  canUpgrade: boolean
+): string {
+  if (!canUpgrade) {
+    return "Reply to this email and we'll raise your limit.";
+  }
+  if (state === "over") {
+    return "Upgrade your plan to raise the limit.";
+  }
+  return feature === "api"
+    ? "Upgrade and requests work again right away."
+    : "Upgrade and deliveries start again right away.";
 }
 
 export const UsageLimitEmail = ({
   userName,
-  featureName = "Webhooks",
+  feature = "api",
   usageAmount = 75,
   limitAmount = 100,
+  blockedAt = limitAmount,
   canUpgrade = true,
   resetsAt,
 }: UsageLimitEmailProps) => {
@@ -85,8 +198,10 @@ export const UsageLimitEmail = ({
   const siteurl = EMAIL_CONFIG.getSiteUrl();
   const billingUrl = `${siteurl}/pricing`;
 
+  const { title, unit, overHeading, pausedHeading } = FEATURE_NAMES[feature];
   const greeting = userName ? `Hi ${userName},` : "Hi there,";
-  const limitValid = Number.isFinite(limitAmount) && limitAmount > 0;
+  const limitValid = isValidLimit(limitAmount);
+  const state = getUsageState(usageAmount, limitAmount, blockedAt);
 
   const usageFormatted = formatNumber(usageAmount);
   const limitFormatted = limitValid ? formatNumber(limitAmount) : "N/A";
@@ -101,29 +216,41 @@ export const UsageLimitEmail = ({
   const resetsSentence = resetDate
     ? `on ${resetDate}`
     : "at the start of your next billing period";
-  const feature = toMidSentence(featureName);
-  const previewText =
-    percentage >= 100
-      ? `You've reached your ${featureName} limit`
-      : `You're approaching your ${featureName} limit`;
 
-  // On the top plan there is nothing to upgrade to, so point at us instead of
-  // at a pricing page the customer has already bought the whole of.
+  let heading: string;
+  let introCopy: string;
   let bodyCopy: string;
-  if (percentage >= 100) {
-    bodyCopy = canUpgrade
-      ? `You've reached your ${feature} limit and requests are no longer being processed. They will resume ${resetsSentence}, or as soon as you upgrade your plan.`
-      : `You've reached your ${feature} limit and requests are no longer being processed. They will resume ${resetsSentence}. You are already on our highest plan, so reply to this email and we will raise your limit.`;
-  } else {
+  if (state === "approaching") {
+    heading = `${title} Usage Alert`;
+    introCopy = `You've used ${percentage}% of your ${unit} limit for this billing period.`;
+    // On the top plan there is nothing to upgrade to, so point at us instead
+    // of at a pricing page the customer has already bought the whole of.
     bodyCopy = canUpgrade
       ? `To avoid any interruption to your service, consider upgrading your plan. Your usage resets ${resetsSentence}.`
       : `Your usage resets ${resetsSentence}. If you expect to go over before then, reply to this email and we will raise your limit.`;
+  } else {
+    heading = state === "over" ? overHeading : pausedHeading;
+    introCopy = getLimitReachedCopy(
+      state,
+      feature,
+      limitAmount,
+      blockedAt,
+      resetDate
+    );
+    bodyCopy = getNextStepCopy(state, feature, canUpgrade);
   }
 
   return (
     <Html>
       <Head />
-      <Preview>{previewText}</Preview>
+      <Preview>
+        {getUsageLimitSubject({
+          feature,
+          usageAmount,
+          limitAmount,
+          blockedAt,
+        })}
+      </Preview>
       <Tailwind>
         <Body className="mx-auto my-auto bg-white px-2 font-sans">
           <Container className="mx-auto my-[40px] max-w-[465px] rounded border border-[#eaeaea] border-solid p-[20px]">
@@ -138,7 +265,7 @@ export const UsageLimitEmail = ({
             </Section>
 
             <Heading className="my-6 text-center font-medium text-2xl text-black">
-              {featureName} Usage Alert
+              {heading}
             </Heading>
 
             <Section className="mt-4">
@@ -146,10 +273,15 @@ export const UsageLimitEmail = ({
                 {greeting}
               </Text>
               <Text className="m-0 mb-4 text-[#737373] text-base leading-relaxed">
-                You've used {percentage}% of your {feature} limit for this
-                billing period. You currently have{" "}
-                <strong>{remaining.toLocaleString()}</strong> remaining out of{" "}
-                {limitFormatted} total.
+                {introCopy}
+                {state === "approaching" ? (
+                  <>
+                    {" "}
+                    You currently have{" "}
+                    <strong>{remaining.toLocaleString("en-US")}</strong>{" "}
+                    remaining out of {limitFormatted} total.
+                  </>
+                ) : null}
               </Text>
             </Section>
 
