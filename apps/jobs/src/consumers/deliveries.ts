@@ -10,6 +10,7 @@ import { buildWebhookRequestBody } from "@/lib/formats";
 import { signPayload } from "@/lib/signing";
 import {
   checkWebhookUsage,
+  countWebhookUsage,
   recordWebhookUsage,
   sendWebhookUsageAlert,
 } from "@/lib/usage";
@@ -286,21 +287,26 @@ async function processDelivery(db: DbClient, deliveryId: string) {
       responseReceivedAt
     );
 
-    if (transition.count > 0 && !delivery.isTest) {
+    // Test deliveries skip the usage check, so `usage` is null for them.
+    if (transition.count > 0 && usage) {
       try {
         await recordWebhookUsage(db, delivery.workspaceId, delivery.url);
 
-        // The highest alert reached rather than the one crossed: parallel
-        // deliveries can read the same count and step over a threshold. The
-        // alert record keeps each kind to one email per period.
-        const kind =
-          usage && getReachedUsageAlert(usage.meter, usage.currentUsage + 1);
-        if (usage && kind) {
+        // Recount rather than add one: parallel deliveries record usage
+        // while this one is in flight. The alert record keeps each kind to
+        // one email per period.
+        const used = await countWebhookUsage(
+          db,
+          delivery.workspaceId,
+          usage.period
+        );
+        const kind = getReachedUsageAlert(usage.meter, used);
+        if (kind) {
           await sendWebhookUsageAlert(db, {
             resendApiKey: env.RESEND_API_KEY,
             workspaceId: delivery.workspaceId,
             kind,
-            usageAmount: usage.currentUsage + 1,
+            usageAmount: used,
             meter: usage.meter,
             period: usage.period,
             plan: usage.plan,

@@ -621,6 +621,51 @@ describe("webhook endpoint outcomes", () => {
     }
   );
 
+  it("sends the paused email when a parallel delivery uses the last of the grace", async () => {
+    const f = await fixture();
+    const userId = createRecordId();
+    await testDb.db.insert(user).values({
+      id: userId,
+      name: "Owner",
+      email: `${userId}@test.invalid`,
+      emailVerified: true,
+    });
+    await testDb.db
+      .insert(member)
+      .values({ organizationId: f.workspaceId, userId, role: "owner" });
+    await testDb.db.insert(subscription).values({
+      id: createRecordId(),
+      userId,
+      workspaceId: f.workspaceId,
+      plan: "hobby",
+      status: "active",
+      cancelAtPeriodEnd: false,
+      currentPeriodStart: new Date("2026-01-01T00:00:00.000Z"),
+      currentPeriodEnd: new Date("2027-01-01T00:00:00.000Z"),
+      polarId: `polar-${createRecordId()}`,
+    });
+    await testDb.db.insert(usageEvent).values(
+      Array.from({ length: 548 }, () => ({
+        type: "webhook_delivery" as const,
+        workspaceId: f.workspaceId,
+      }))
+    );
+    mocks.fetch.mockImplementation(async () => {
+      await testDb.db
+        .insert(usageEvent)
+        .values({ type: "webhook_delivery", workspaceId: f.workspaceId });
+      return new Response(null, { status: 204 });
+    });
+
+    await f.deliver();
+
+    expect(await f.delivery()).toMatchObject({ status: "success" });
+    expect(mocks.sendUsageLimitEmail).toHaveBeenCalledExactlyOnceWith(
+      expect.anything(),
+      expect.objectContaining({ usageAmount: 550, blockedAt: 550 })
+    );
+  });
+
   it("skips normal deliveries to a disabled endpoint", async () => {
     const f = await fixture({}, { enabled: false });
 

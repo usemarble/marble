@@ -33,13 +33,11 @@ interface WebhookUsageCheck {
 const USAGE_ALERT_UNIQUE =
   "usage_alert_workspaceId_type_kind_periodStart_periodEnd_key";
 
-export async function checkWebhookUsage(
+export async function countWebhookUsage(
   db: DbClient,
-  workspaceId: string
-): Promise<WebhookUsageCheck> {
-  const { plan, limits, period } = await loadWorkspaceLimits(db, workspaceId);
-  const meter = getUsageMeter(plan, limits.maxWebhookEvents);
-
+  workspaceId: string,
+  period: BillingPeriod
+): Promise<number> {
   const [countResult] = await db
     .select({ count: count() })
     .from(usageEvent)
@@ -51,8 +49,16 @@ export async function checkWebhookUsage(
         lt(usageEvent.createdAt, period.end)
       )
     );
+  return countResult?.count ?? 0;
+}
 
-  const currentUsage = countResult?.count ?? 0;
+export async function checkWebhookUsage(
+  db: DbClient,
+  workspaceId: string
+): Promise<WebhookUsageCheck> {
+  const { plan, limits, period } = await loadWorkspaceLimits(db, workspaceId);
+  const meter = getUsageMeter(plan, limits.maxWebhookEvents);
+  const currentUsage = await countWebhookUsage(db, workspaceId, period);
 
   return {
     allowed: currentUsage < meter.blockedAt,
