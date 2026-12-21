@@ -1,0 +1,1 @@
+ALTER TYPE "public"."UsageAlertKind" ADD VALUE 'paused';

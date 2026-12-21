@@ -104,6 +104,7 @@ export const usageAlertKindEnum = pgEnum("UsageAlertKind", [
   "warning",
   "critical",
   "exhausted",
+  "paused",
 ]);
 
 export const usageEventTypeEnum = pgEnum("UsageEventType", [
