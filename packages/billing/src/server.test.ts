@@ -192,6 +192,23 @@ describe("findWorkspaceLimits", () => {
     await clearWorkspaceLimits(redis, workspaceId);
   });
 
+  it("drops a period that ends within the second once it ends", async () => {
+    const workspaceId = await createWorkspace();
+    const now = new Date();
+    const end = new Date(now.getTime() + 700);
+    await subscribe(workspaceId, "pro", {
+      start: new Date(now.getTime() - 30 * DAY),
+      end,
+    });
+
+    await findWorkspaceLimits({ db: testDb.db, redis }, workspaceId);
+    await new Promise((resolve) =>
+      setTimeout(resolve, end.getTime() - Date.now() + 100)
+    );
+
+    expect(await redis.exists(`limits:${workspaceId}`)).toBe(0);
+  });
+
   it("never caches an override past its expiry", async () => {
     const workspaceId = await createWorkspace();
     await testDb.db.insert(workspaceLimitOverride).values({

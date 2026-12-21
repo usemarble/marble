@@ -81,14 +81,14 @@ const TTL_SECONDS = 60;
  * Never cache limits past the moment they change on their own. The API
  * re-seeds its usage counter from the cached period when the counter expires
  * at the period boundary, so a stale period would count last month's requests
- * against the new one; an expired override would keep its cap. Measured when
- * the entry is written, not when the read started. A moment already passed (a
- * renewal webhook running late) is held for a second, so it is reread at most
- * that often.
+ * against the new one; an expired override would keep its cap. Measured in
+ * milliseconds when the entry is written, not when the read started. A moment
+ * already passed (a renewal webhook running late) is held for a second, so it
+ * is reread at most that often.
  */
-function ttlUntil(changesAt: Date) {
-  const seconds = Math.floor((changesAt.getTime() - Date.now()) / 1000);
-  return Math.max(1, Math.min(TTL_SECONDS, seconds));
+function ttlMsUntil(changesAt: Date) {
+  const ms = changesAt.getTime() - Date.now();
+  return ms > 0 ? Math.min(TTL_SECONDS * 1000, ms) : 1000;
 }
 
 /** Redis stores the period's dates as ISO strings. */
@@ -122,7 +122,7 @@ export async function findWorkspaceLimits(
 
   const { limits, changesAt } = await readWorkspaceLimits(db, workspaceId);
   try {
-    await redis.set(key, limits, { ex: ttlUntil(changesAt) });
+    await redis.set(key, limits, { px: ttlMsUntil(changesAt) });
   } catch (error) {
     console.error(`[Billing] SET failed for ${key}:`, error);
   }
