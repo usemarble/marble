@@ -86,13 +86,14 @@ export async function listWorkspaces(ctx: { db: DbClient }, userId: string) {
     billingWorkspaces.map((row) => row.workspaceId)
   );
 
+  const now = new Date();
   return rows.map(({ subscriptions, limitOverride, ...found }) => {
-    const activeSubscription = findEntitledSubscription(subscriptions);
-    const plan = getWorkspacePlan(activeSubscription);
+    const activeSubscription = findEntitledSubscription(subscriptions, now);
+    const plan = getWorkspacePlan(activeSubscription, now);
     return {
       ...found,
       plan,
-      limits: resolveLimits(plan, limitOverride),
+      limits: resolveLimits(plan, limitOverride, now),
       currentUserRole: roles.get(found.id) ?? null,
       memberCount: totals.get(found.id) ?? 0,
       hasSubscription: subscribedWorkspaceIds.has(found.id),
