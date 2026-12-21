@@ -1,9 +1,9 @@
+import { clearWorkspaceLimits } from "@marble/billing/server";
 import type { DbClient } from "@marble/db";
 import { subscription } from "@marble/db/schema";
 import type { webhooks } from "@polar-sh/sdk/2026-10";
 import type { Redis } from "@upstash/redis";
 import { and, eq, isNull, lte, or } from "drizzle-orm";
-import { clearWorkspacePlan } from "../access";
 import { isStalePolarEvent } from "./utils";
 
 export async function handleSubscriptionRevoked(
@@ -63,7 +63,7 @@ export async function handleSubscriptionRevoked(
       );
       return;
     }
-    await clearWorkspacePlan(redis, existingSubscription.workspaceId);
+    await clearWorkspaceLimits(redis, existingSubscription.workspaceId);
 
     console.log(
       `Successfully marked subscription ${subscriptionData.id} as revoked/expired for workspace ${existingSubscription.workspaceId}`

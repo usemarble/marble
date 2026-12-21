@@ -1,9 +1,9 @@
+import { clearWorkspaceLimits } from "@marble/billing/server";
 import type { DbClient } from "@marble/db";
 import { subscription } from "@marble/db/schema";
 import type { webhooks } from "@polar-sh/sdk/2026-10";
 import type { Redis } from "@upstash/redis";
 import { and, eq, isNull, lte, or } from "drizzle-orm";
-import { clearWorkspacePlan } from "../access";
 import { reportDuplicateWorkspaceSubscriptions } from "../subscription";
 import {
   getPlanType,
@@ -121,7 +121,7 @@ export async function handleSubscriptionUpdated(
       db,
       existingSubscription.workspaceId
     );
-    await clearWorkspacePlan(redis, existingSubscription.workspaceId);
+    await clearWorkspaceLimits(redis, existingSubscription.workspaceId);
 
     console.log(
       `Successfully updated subscription ${subscriptionData.id} for workspace ${existingSubscription.workspaceId}`

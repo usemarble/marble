@@ -5,7 +5,7 @@ import { Ratelimit } from "@upstash/ratelimit";
 import { Redis } from "@upstash/redis";
 import { eq } from "drizzle-orm";
 import type { ServiceContext } from "../context";
-import { getMembership, getWorkspacePlan } from "./access";
+import { getMembership, getWorkspaceLimits } from "./access";
 
 export class AssistantError extends Error {
   readonly status: 401 | 403 | 429;
@@ -89,7 +89,7 @@ export async function authorizeChat(
     throw new AssistantError(403, "You do not have access to this workspace");
   }
 
-  const plan = await getWorkspacePlan(ctx, workspaceId);
+  const { plan } = await getWorkspaceLimits(ctx, workspaceId);
   if (!canPerformAction(plan, "aiAssistant")) {
     throw new AssistantError(403, "Upgrade to Hobby to use the AI assistant");
   }

@@ -1,4 +1,3 @@
-import { planKey } from "@marble/auth/access";
 import { createTestDatabase, type TestDatabase } from "@marble/db/testing";
 import { createRouterClient } from "@orpc/server";
 import { Redis } from "@upstash/redis";
@@ -20,7 +19,7 @@ afterAll(async () => {
   await testDb.close();
 });
 
-it("only members can clear the workspace's existing usage namespace and cached plan", async () => {
+it("only members can clear the workspace's cached limits", async () => {
   const redis = new Redis({
     url: testEnv.REDIS_URL,
     token: testEnv.REDIS_TOKEN,
@@ -28,13 +27,7 @@ it("only members can clear the workspace's existing usage namespace and cached p
   const user = await seedUser(testDb.db);
   const home = await seedWorkspace(testDb.db, user.id);
   const foreign = await seedWorkspace(testDb.db);
-  const usageKey = (id: string) => `usage:meta:${id}`;
-  const keys = [
-    usageKey(home.id),
-    planKey(home.id),
-    usageKey(foreign.id),
-    planKey(foreign.id),
-  ];
+  const keys = [`limits:${home.id}`, `limits:${foreign.id}`];
   await Promise.all(keys.map((key) => redis.set(key, "stale")));
   try {
     const { context } = createTestContext(testDb.db, {
@@ -47,8 +40,6 @@ it("only members can clear the workspace's existing usage namespace and cached p
     expect(await Promise.all(keys.map((key) => redis.get(key)))).toEqual([
       "stale",
       "stale",
-      "stale",
-      "stale",
     ]);
     expect(await client.completeCheckout({ workspaceId: home.id })).toEqual({
       slug: home.slug,
@@ -56,8 +47,6 @@ it("only members can clear the workspace's existing usage namespace and cached p
     });
     expect(await Promise.all(keys.map((key) => redis.get(key)))).toEqual([
       null,
-      null,
-      "stale",
       "stale",
     ]);
     const anonymous = createRouterClient(billingRouter, {

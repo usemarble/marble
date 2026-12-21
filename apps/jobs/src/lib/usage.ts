@@ -1,49 +1,31 @@
 import {
-  getWorkspacePlan,
+  type BillingPeriod,
   hasHigherPlan,
-  isSubscriptionActive,
-  PLAN_LIMITS,
   type PlanType,
 } from "@marble/billing";
+import { loadWorkspaceLimits } from "@marble/billing/server";
 import { createRecordId } from "@marble/db/id";
 import { isPgUniqueViolation } from "@marble/db/pg-errors";
 import {
   member,
-  subscription,
   usageAlert,
   usageEvent,
   user,
-  workspace,
   workspaceNotificationPreferences,
 } from "@marble/db/schema";
 import { sendUsageLimitEmail } from "@marble/email";
-import {
-  and,
-  count,
-  desc,
-  eq,
-  gte,
-  inArray,
-  isNull,
-  lt,
-  or,
-} from "drizzle-orm";
+import { and, count, eq, gte, inArray, isNull, lt, or } from "drizzle-orm";
 import { Resend } from "resend";
 import { USAGE_ALERT_THRESHOLDS } from "@/lib/constants";
 import type { DbClient } from "@/lib/db";
 
 type UsageAlertKind = keyof typeof USAGE_ALERT_THRESHOLDS;
 
-interface UsagePeriod {
-  start: Date;
-  end: Date;
-}
-
 interface WebhookUsageCheck {
   allowed: boolean;
   currentUsage: number;
   limit: number;
-  period: UsagePeriod;
+  period: BillingPeriod;
   /** Drives whether an alert can honestly suggest upgrading. */
   plan: PlanType;
   alertKind?: UsageAlertKind;
@@ -51,71 +33,6 @@ interface WebhookUsageCheck {
 
 const USAGE_ALERT_UNIQUE =
   "usage_alert_workspaceId_type_kind_periodStart_periodEnd_key";
-
-function getValidDate(year: number, month: number, day: number) {
-  const lastDay = new Date(year, month + 1, 0).getDate();
-  return new Date(year, month, Math.min(day, lastDay));
-}
-
-async function getBillingPeriod(
-  db: DbClient,
-  workspaceId: string
-): Promise<UsagePeriod> {
-  const foundWorkspace = await db.query.workspace.findFirst({
-    where: eq(workspace.id, workspaceId),
-    columns: {
-      createdAt: true,
-    },
-    with: {
-      subscriptions: {
-        where: inArray(subscription.status, ["active", "trialing", "canceled"]),
-        orderBy: desc(subscription.createdAt),
-        limit: 1,
-        columns: {
-          status: true,
-          cancelAtPeriodEnd: true,
-          currentPeriodStart: true,
-          currentPeriodEnd: true,
-        },
-      },
-    },
-  });
-
-  if (!foundWorkspace) {
-    const now = new Date();
-    return {
-      start: new Date(now.getFullYear(), now.getMonth(), 1),
-      end: new Date(now.getFullYear(), now.getMonth() + 1, 1),
-    };
-  }
-
-  const activeSubscription = foundWorkspace.subscriptions[0];
-  const isActive = isSubscriptionActive(activeSubscription);
-
-  if (
-    isActive &&
-    activeSubscription?.currentPeriodStart &&
-    activeSubscription.currentPeriodEnd
-  ) {
-    return {
-      start: activeSubscription.currentPeriodStart,
-      end: activeSubscription.currentPeriodEnd,
-    };
-  }
-
-  const now = new Date();
-  const dayOfMonth = foundWorkspace.createdAt.getDate();
-  let start = getValidDate(now.getFullYear(), now.getMonth(), dayOfMonth);
-
-  if (start > now) {
-    start = getValidDate(now.getFullYear(), now.getMonth() - 1, dayOfMonth);
-  }
-
-  return {
-    start,
-    end: getValidDate(start.getFullYear(), start.getMonth() + 1, dayOfMonth),
-  };
-}
 
 function getCrossedAlertKind(
   currentUsage: number,
@@ -155,26 +72,8 @@ export async function checkWebhookUsage(
   db: DbClient,
   workspaceId: string
 ): Promise<WebhookUsageCheck> {
-  const foundWorkspace = await db.query.workspace.findFirst({
-    where: eq(workspace.id, workspaceId),
-    with: {
-      subscriptions: {
-        where: inArray(subscription.status, ["active", "trialing", "canceled"]),
-        orderBy: desc(subscription.createdAt),
-        limit: 1,
-        columns: {
-          plan: true,
-          status: true,
-          cancelAtPeriodEnd: true,
-          currentPeriodEnd: true,
-        },
-      },
-    },
-  });
-
-  const plan = getWorkspacePlan(foundWorkspace?.subscriptions[0]);
-  const limit = PLAN_LIMITS[plan].maxWebhookEvents;
-  const period = await getBillingPeriod(db, workspaceId);
+  const { plan, limits, period } = await loadWorkspaceLimits(db, workspaceId);
+  const limit = limits.maxWebhookEvents;
 
   const [countResult] = await db
     .select({ count: count() })
@@ -229,7 +128,7 @@ export async function sendWebhookUsageAlert(
     kind: UsageAlertKind;
     usageAmount: number;
     limitAmount: number;
-    period: UsagePeriod;
+    period: BillingPeriod;
     plan: PlanType;
   }
 ) {

@@ -15,7 +15,7 @@ import {
   aiReadabilityResponseSchema,
   MAX_AI_READABILITY_MODEL_CONTENT_LENGTH,
 } from "../lib/readability-validation";
-import { getWorkspacePlan } from "./access";
+import { getWorkspaceLimits } from "./access";
 
 /** Failures the caller caused or can fix; the router maps them to oRPC codes. */
 export class ReadabilityError extends Error {
@@ -124,7 +124,7 @@ export async function suggestReadability(
 ): Promise<Suggestions & { unavailable: boolean }> {
   const { workspaceId, userId, clientIp, content, metrics, postId } = args;
 
-  const plan = await getWorkspacePlan(ctx, workspaceId);
+  const { plan } = await getWorkspaceLimits(ctx, workspaceId);
   if (!canPerformAction(plan, "advancedReadability")) {
     throw new ReadabilityError(
       403,

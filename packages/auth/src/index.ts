@@ -2,6 +2,7 @@ import { cimd } from "@better-auth/cimd";
 import { drizzleAdapter } from "@better-auth/drizzle-adapter";
 import { mcp } from "@better-auth/mcp";
 import { verifyOAuthQueryParams } from "@better-auth/oauth-provider";
+import { clearWorkspaceLimits } from "@marble/billing/server";
 import type { DbClient } from "@marble/db";
 import { createRecordId } from "@marble/db/id";
 import {
@@ -46,7 +47,7 @@ import { betterAuth } from "better-auth/minimal";
 import { emailOTP, jwt, organization } from "better-auth/plugins";
 import { and, eq } from "drizzle-orm";
 import { customAlphabet } from "nanoid";
-import { clearMembership, clearWorkspacePlan, findMembership } from "./access";
+import { clearMembership, findMembership } from "./access";
 import { trackRegistrationCompleted } from "./analytics";
 import type { AuthEnv } from "./env";
 import {
@@ -592,7 +593,7 @@ export function createAuth({ db, env }: { db: DbClient; env: AuthEnv }) {
               membersOfDeletedWorkspaces.get(organization.id) ?? [];
             membersOfDeletedWorkspaces.delete(organization.id);
             await Promise.all([
-              clearWorkspacePlan(redis, organization.id),
+              clearWorkspaceLimits(redis, organization.id),
               ...userIds.map((userId) =>
                 clearMembership(redis, organization.id, userId)
               ),

@@ -1,7 +1,8 @@
-import { canPerformAction, getWorkspacePlan } from "@marble/billing";
+import { canPerformAction } from "@marble/billing";
+import { loadWorkspaceLimits } from "@marble/billing/server";
 import { createRecordId } from "@marble/db/id";
-import { post, shareLink, subscription } from "@marble/db/schema";
-import { and, desc, eq, gt, or } from "drizzle-orm";
+import { post, shareLink } from "@marble/db/schema";
+import { and, eq, gt } from "drizzle-orm";
 import { nanoid } from "nanoid";
 import type { ServiceContext } from "../context";
 import { transact } from "../lib/transaction";
@@ -20,28 +21,7 @@ export async function createShareLink(
   postId: string
 ) {
   const { db } = ctx;
-  const subscriptions = await db
-    .select()
-    .from(subscription)
-    .where(
-      and(
-        eq(subscription.workspaceId, workspaceId),
-        or(
-          eq(subscription.status, "active"),
-          eq(subscription.status, "trialing"),
-          and(
-            eq(subscription.status, "canceled"),
-            eq(subscription.cancelAtPeriodEnd, true),
-            gt(subscription.currentPeriodEnd, new Date())
-          )
-        )
-      )
-    )
-    .orderBy(desc(subscription.createdAt))
-    .limit(1);
-
-  const activeSubscription = subscriptions[0] ?? null;
-  const plan = getWorkspacePlan(activeSubscription);
+  const { plan } = await loadWorkspaceLimits(db, workspaceId);
   if (!canPerformAction(plan, "shareDrafts")) {
     throw new ShareError(403, "Upgrade to Hobby to share drafts");
   }

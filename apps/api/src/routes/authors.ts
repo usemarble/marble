@@ -5,28 +5,16 @@ import {
   hashQueryParams,
 } from "@marble/api/lib/cache";
 import { transact } from "@marble/api/lib/transaction";
-import { getWorkspacePlan, PLAN_LIMITS } from "@marble/billing";
+import { loadWorkspaceLimits } from "@marble/billing/server";
 import { createRecordId } from "@marble/db/id";
 import {
   authorSocial,
   author as authorTable,
   post,
   postToAuthor,
-  subscription,
 } from "@marble/db/schema";
 import { toAuthorPayload, withChanges } from "@marble/events";
-import {
-  and,
-  asc,
-  count,
-  desc,
-  eq,
-  gt,
-  inArray,
-  ne,
-  or,
-  sql,
-} from "drizzle-orm";
+import { and, asc, count, eq, inArray, ne, or, sql } from "drizzle-orm";
 import { eventActor } from "@/lib/actor";
 import { serviceContext } from "@/lib/context";
 import { requireWorkspaceId } from "@/lib/workspace";
@@ -379,37 +367,10 @@ authors.openapi(createAuthorRoute, async (c) => {
     const workspaceId = requireWorkspaceId(c);
     const body = c.req.valid("json");
 
-    // Check plan limits before creating another author.
-    const subscriptions = await db
-      .select({
-        plan: subscription.plan,
-        status: subscription.status,
-        cancelAtPeriodEnd: subscription.cancelAtPeriodEnd,
-        currentPeriodEnd: subscription.currentPeriodEnd,
-      })
-      .from(subscription)
-      .where(
-        and(
-          eq(subscription.workspaceId, workspaceId),
-          or(
-            eq(subscription.status, "active"),
-            eq(subscription.status, "trialing"),
-            and(
-              eq(subscription.status, "canceled"),
-              eq(subscription.cancelAtPeriodEnd, true),
-              gt(subscription.currentPeriodEnd, new Date())
-            )
-          )
-        )
-      )
-      .orderBy(desc(subscription.createdAt))
-      .limit(1);
+    // Check limits before creating another author.
+    const { limits } = await loadWorkspaceLimits(db, workspaceId);
 
-    const activeSub = subscriptions[0];
-    const plan = getWorkspacePlan(activeSub);
-    const planLimits = PLAN_LIMITS[plan];
-
-    if (planLimits.maxAuthors !== Number.MAX_SAFE_INTEGER) {
+    if (limits.maxAuthors !== Number.MAX_SAFE_INTEGER) {
       const [authorsCount] = await db
         .select({ value: count() })
         .from(authorTable)
@@ -422,11 +383,11 @@ authors.openapi(createAuthorRoute, async (c) => {
 
       const existingCount = authorsCount?.value ?? 0;
 
-      if (existingCount >= planLimits.maxAuthors) {
+      if (existingCount >= limits.maxAuthors) {
         return c.json(
           {
             error: "Author limit reached",
-            message: `Your current plan allows ${planLimits.maxAuthors} author${planLimits.maxAuthors === 1 ? "" : "s"}.`,
+            message: `Your current plan allows ${limits.maxAuthors} author${limits.maxAuthors === 1 ? "" : "s"}.`,
           },
           403 as const
         );
