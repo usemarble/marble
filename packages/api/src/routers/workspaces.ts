@@ -11,6 +11,23 @@ import { metricsRouter } from "./metrics";
 const planSchema = z.enum(["free", "hobby", "pro"]);
 const workspaceInput = z.object({ workspaceId: z.string().min(1) });
 
+/** What the workspace may use: its plan's limits with any override applied. */
+const limitsSchema = z.object({
+  maxAuthors: z.number(),
+  maxMembers: z.number(),
+  maxMediaStorage: z.number(),
+  maxApiRequests: z.number(),
+  maxWebhookEvents: z.number(),
+  features: z.object({
+    inviteMembers: z.boolean(),
+    shareDrafts: z.boolean(),
+    advancedReadability: z.boolean(),
+    aiAssistant: z.boolean(),
+    keywordOptimization: z.boolean(),
+    unlimitedPosts: z.boolean(),
+  }),
+});
+
 const workspaceSchema = z.object({
   id: z.string(),
   name: z.string(),
@@ -20,6 +37,8 @@ const workspaceSchema = z.object({
   currentUserRole: z.string().nullable(),
   memberCount: z.number(),
   hasSubscription: z.boolean(),
+  plan: planSchema,
+  limits: limitsSchema,
   subscription: z
     .object({
       id: z.string(),

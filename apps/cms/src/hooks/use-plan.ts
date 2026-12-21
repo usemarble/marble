@@ -1,15 +1,5 @@
-import {
-  canInviteMoreMembers,
-  canPerformAction,
-  getPlanLimits,
-  getRemainingMemberSlots,
-  getWorkspacePlan,
-  isOverLimit,
-  type PlanLimits,
-  type PlanType,
-} from "@marble/billing";
+import { PLAN_LIMITS, type PlanLimits, type PlanType } from "@marble/billing";
 import { useQuery } from "@tanstack/react-query";
-import { useMemo } from "react";
 import { useWorkspaceId } from "@/hooks/use-workspace-id";
 import { orpc } from "@/lib/orpc";
 import { useWorkspace } from "@/providers/workspace";
@@ -17,33 +7,22 @@ import { useWorkspace } from "@/providers/workspace";
 export function usePlan() {
   const { activeWorkspace } = useWorkspace();
 
-  const currentPlan: PlanType = useMemo(
-    () => getWorkspacePlan(activeWorkspace?.subscription),
-    [activeWorkspace?.subscription]
-  );
+  // The server resolves both, overrides included, so the dashboard shows the
+  // limits the API actually enforces.
+  const currentPlan: PlanType = activeWorkspace?.plan ?? "free";
+  const planLimits: PlanLimits = activeWorkspace?.limits ?? PLAN_LIMITS.free;
 
   const currentMemberCount = activeWorkspace?.memberCount ?? 0;
-
-  const planLimits: PlanLimits = useMemo(
-    () => getPlanLimits(currentPlan),
-    [currentPlan]
-  );
-
-  const canInvite = useMemo(
-    () => canInviteMoreMembers(currentPlan, currentMemberCount),
-    [currentPlan, currentMemberCount]
-  );
-
-  const remainingSlots = useMemo(
-    () => getRemainingMemberSlots(currentPlan, currentMemberCount),
-    [currentPlan, currentMemberCount]
+  const canInvite =
+    planLimits.features.inviteMembers &&
+    currentMemberCount < planLimits.maxMembers;
+  const remainingSlots = Math.max(
+    0,
+    planLimits.maxMembers - currentMemberCount
   );
 
   const canUseFeature = (feature: keyof PlanLimits["features"]) =>
-    canPerformAction(currentPlan, feature);
-
-  const checkLimits = (usage: Parameters<typeof isOverLimit>[1]) =>
-    isOverLimit(currentPlan, usage);
+    planLimits.features[feature];
 
   const workspaceId = useWorkspaceId();
 
@@ -66,7 +45,6 @@ export function usePlan() {
     canInvite,
     remainingSlots,
     canUseFeature,
-    checkLimits,
     isFreePlan,
     isHobbyPlan,
     isProPlan,

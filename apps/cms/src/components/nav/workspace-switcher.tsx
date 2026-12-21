@@ -2,7 +2,6 @@
 
 import { ArrowDown01Icon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
-import { getWorkspacePlan } from "@marble/billing";
 import {
   Avatar,
   AvatarFallback,
@@ -64,7 +63,7 @@ export function WorkspaceSwitcher() {
   }
 
   const showSkeleton = !activeWorkspace;
-  const currentPlan = getWorkspacePlan(activeWorkspace?.subscription);
+  const currentPlan = activeWorkspace?.plan ?? "free";
   const dropdownItemClass = cn(
     buttonVariants({ variant: "ghost", size: "sm" }),
     "relative w-full justify-start gap-2 rounded-md font-normal text-[13px]"

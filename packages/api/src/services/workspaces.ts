@@ -1,5 +1,5 @@
 import { ongoingSubscriptionFilter } from "@marble/auth/subscription";
-import { getWorkspacePlan } from "@marble/billing";
+import { getWorkspacePlan, resolveLimits } from "@marble/billing";
 import type { DbClient } from "@marble/db";
 import { invitation, member, subscription, workspace } from "@marble/db/schema";
 import { and, asc, count, desc, eq, gt, inArray, or } from "drizzle-orm";
@@ -20,8 +20,9 @@ function activeSubscriptionFilter() {
 /**
  * Every workspace the user belongs to, newest first. This is what the
  * switcher, the workspace provider and the plan hooks read, so it carries the
- * caller's role and a member count rather than every member and invitation;
- * those are `listWorkspaceMembers` and `listWorkspaceInvitations`.
+ * caller's role, a member count and the limits the server enforces rather
+ * than every member and invitation; those are `listWorkspaceMembers` and
+ * `listWorkspaceInvitations`.
  */
 export async function listWorkspaces(ctx: { db: DbClient }, userId: string) {
   const memberships = await ctx.db
@@ -59,6 +60,7 @@ export async function listWorkspaces(ctx: { db: DbClient }, userId: string) {
             canceledAt: true,
           },
         },
+        limitOverride: true,
       },
       orderBy: desc(workspace.createdAt),
     }),
@@ -88,17 +90,20 @@ export async function listWorkspaces(ctx: { db: DbClient }, userId: string) {
     billingWorkspaces.map((row) => row.workspaceId)
   );
 
-  return rows.map(({ subscriptions, ...found }) => {
+  return rows.map(({ subscriptions, limitOverride, ...found }) => {
     const activeSubscription = subscriptions.at(0) ?? null;
+    const plan = getWorkspacePlan(activeSubscription);
     return {
       ...found,
+      plan,
+      limits: resolveLimits(plan, limitOverride),
       currentUserRole: roles.get(found.id) ?? null,
       memberCount: totals.get(found.id) ?? 0,
       hasSubscription: subscribedWorkspaceIds.has(found.id),
       subscription: activeSubscription
         ? {
             ...activeSubscription,
-            activePlan: getWorkspacePlan(activeSubscription),
+            activePlan: plan,
           }
         : null,
     };
