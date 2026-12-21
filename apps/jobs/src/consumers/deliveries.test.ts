@@ -559,6 +559,8 @@ describe("webhook endpoint outcomes", () => {
 
   it.each([
     { used: 499, delivered: true, kind: "exhausted" },
+    // Parallel deliveries can read the same count and step over 500.
+    { used: 520, delivered: true, kind: "exhausted" },
     { used: 549, delivered: true, kind: "paused" },
     { used: 550, delivered: false, kind: "paused" },
   ])(

@@ -1,6 +1,5 @@
 import {
   type BillingPeriod,
-  getCrossedUsageAlert,
   getUsageMeter,
   hasHigherPlan,
   type PlanType,
@@ -29,7 +28,6 @@ interface WebhookUsageCheck {
   period: BillingPeriod;
   /** Drives whether an alert can honestly suggest upgrading. */
   plan: PlanType;
-  alertKind?: UsageAlertKind;
 }
 
 const USAGE_ALERT_UNIQUE =
@@ -62,7 +60,6 @@ export async function checkWebhookUsage(
     meter,
     period,
     plan,
-    alertKind: getCrossedUsageAlert(meter, currentUsage),
   };
 }
 

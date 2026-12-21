@@ -1,4 +1,5 @@
 import { env } from "cloudflare:workers";
+import { getReachedUsageAlert } from "@marble/billing";
 import { createRecordId } from "@marble/db/id";
 import { webhookDelivery, webhookDeliveryAttempt } from "@marble/db/schema";
 import { buildWebhookPayload, serializeEventType } from "@marble/events";
@@ -289,11 +290,16 @@ async function processDelivery(db: DbClient, deliveryId: string) {
       try {
         await recordWebhookUsage(db, delivery.workspaceId, delivery.url);
 
-        if (usage?.alertKind) {
+        // The highest alert reached rather than the one crossed: parallel
+        // deliveries can read the same count and step over a threshold. The
+        // alert record keeps each kind to one email per period.
+        const kind =
+          usage && getReachedUsageAlert(usage.meter, usage.currentUsage + 1);
+        if (usage && kind) {
           await sendWebhookUsageAlert(db, {
             resendApiKey: env.RESEND_API_KEY,
             workspaceId: delivery.workspaceId,
-            kind: usage.alertKind,
+            kind,
             usageAmount: usage.currentUsage + 1,
             meter: usage.meter,
             period: usage.period,
