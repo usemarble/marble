@@ -142,6 +142,8 @@ Marble's MCP server includes media tools for AI agents. Agents can list media,
 inspect a single asset, update metadata, delete assets, and upload media.
 
 - **From a public URL:** `upload_media_from_url` fetches a file up to 5 MiB.
+  The URL must point straight at the file. Marble refuses URLs that redirect,
+  so pass the final file URL.
 - **From your computer:** `create_media_upload` returns a signed URL and a
   `curl` command, filled in with the file's path when the agent passes
   `filePath`. The agent runs the command, then calls `complete_media_upload`.
