@@ -94,6 +94,11 @@ const marble = new Marble({
   - Get a single author
 </Card>
 
+<Card title="Media" icon="image">
+  - List and get media assets
+  - Upload images, audio and video
+</Card>
+
 <Card title="Fields" icon="sliders-horizontal">
   - List custom fields
   - Create and update field definitions
@@ -158,6 +163,46 @@ await marble.posts.update({
 To list scheduled posts, call `posts.list({ status: "scheduled" })`. The default list returns published posts only, and `status: "all"` leaves scheduled posts out.
 
 The SDK's `publishedAt` is a JavaScript `Date`, so it always sends an exact moment in UTC. The workspace-time form in the REST API isn't available here. For the full rules, see [Scheduling a post](/concepts/content-model#scheduling-a-post).
+
+## Uploading Media
+
+For images, audio and video up to 250 MiB, upload straight to storage in three steps: get a signed URL, `PUT` the file to it, then create the media asset. This needs a private API key:
+
+```typescript
+import { readFile } from "node:fs/promises";
+import { Marble } from "@usemarble/sdk";
+
+const marble = new Marble({
+  apiKey: process.env["MARBLE_API_KEY"] ?? "",
+});
+
+const file = await readFile("hero.png");
+
+// 1. Get a signed upload URL
+const { upload } = await marble.media.initiateUpload({
+  contentType: "image/png",
+  size: file.byteLength,
+  name: "Hero image",
+});
+
+// 2. PUT the file to storage with the returned headers
+const res = await fetch(upload.url, {
+  method: upload.method,
+  headers: upload.headers,
+  body: file,
+});
+if (!res.ok) throw new Error(`Upload failed: ${res.status}`);
+
+// 3. Create the media asset
+const { media } = await marble.media.completeUpload({
+  token: upload.token,
+  alt: "Dashboard screenshot",
+});
+
+console.log(media.url);
+```
+
+`size` must be the exact byte length, and `contentType` must match the file. The signed URL expires after 10 minutes. For files up to 5 MiB, including documents such as PDFs, `media.upload` sends the file in one request. For the limits and supported types, see [Accessing media via API](/features/media#accessing-media-via-api).
 
 ## Pagination
 

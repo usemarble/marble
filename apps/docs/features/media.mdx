@@ -115,6 +115,9 @@ curl -X POST https://api.marblecms.com/v1/media/upload/complete \
   -d "{\"token\":\"$TOKEN\",\"alt\":\"Dashboard screenshot\"}"
 ```
 
+With the TypeScript SDK, use `media.initiateUpload` and `media.completeUpload`.
+See [Uploading Media](/tools/sdk#uploading-media) for an example.
+
 These uploads follow the same limits as the dashboard uploader: up to 250 MiB
 per file, 60 uploads per hour for each API key, and your plan's media storage.
 They take images, audio and video. Upload documents such as PDFs with
