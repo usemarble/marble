@@ -3,7 +3,6 @@ import { z } from "zod";
 import { deleteJsonApi, readJsonApi, writeJsonApi } from "@/lib/api";
 import { toolResult } from "@/lib/mcp";
 import {
-  destructiveAnnotations,
   destructivePublishAnnotations,
   identifierInput,
   paginationInput,
@@ -269,7 +268,7 @@ export function registerPostTools(
       title: "Delete Post",
       description:
         "Delete a post by ID or slug. Requires write access: a private Marble API key or a connection with content:write.",
-      annotations: { ...destructiveAnnotations, title: "Delete Post" },
+      annotations: { ...destructivePublishAnnotations, title: "Delete Post" },
       inputSchema: identifierInput,
     },
     async ({ identifier }) =>

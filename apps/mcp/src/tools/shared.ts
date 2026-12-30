@@ -31,7 +31,7 @@ export const publishAnnotations = {
   openWorldHint: true,
 } as const;
 
-/** update_post overwrites a post and can change what the live site shows. */
+/** update_post and delete_post change or remove what the live site shows. */
 export const destructivePublishAnnotations = {
   readOnlyHint: false,
   destructiveHint: true,
