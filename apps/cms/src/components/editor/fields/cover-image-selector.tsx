@@ -347,21 +347,14 @@ export function CoverImageSelector<TFieldValues extends FieldValues>({
                 </ul>
                 {hasNextPage && (
                   <div className="flex justify-center py-2">
-                    <Button
-                      disabled={isFetchingNextPage}
+                    <AsyncButton
+                      isLoading={isFetchingNextPage}
                       onClick={() => fetchNextPage()}
                       type="button"
                       variant="outline"
                     >
-                      {isFetchingNextPage ? (
-                        <>
-                          <CircleNotchIcon className="mr-2 size-4 animate-spin" />
-                          Loading...
-                        </>
-                      ) : (
-                        "Load More"
-                      )}
-                    </Button>
+                      Load More
+                    </AsyncButton>
                   </div>
                 )}
               </div>

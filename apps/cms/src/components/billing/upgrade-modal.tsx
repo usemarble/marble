@@ -3,7 +3,6 @@
 import { ShoppingCart02Icon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { PRICING_PLANS } from "@marble/billing";
-import { Button } from "@marble/ui/components/button";
 import {
   Dialog,
   DialogBody,
@@ -147,19 +146,16 @@ export function UpgradeModal({
               </AsyncButton>
             ) : (
               <>
-                <Button
+                <AsyncButton
                   className="w-full"
                   disabled={isLoading || !canManageBilling}
+                  isLoading={loadingPlan === content.plan}
                   onClick={() => handleUpgrade("monthly")}
                   size="sm"
                   variant="outline"
                 >
-                  {loadingPlan === content.plan
-                    ? "Loading..."
-                    : pricing
-                      ? `${pricing.price.monthly}/month`
-                      : "Monthly"}
-                </Button>
+                  {pricing ? `${pricing.price.monthly}/month` : "Monthly"}
+                </AsyncButton>
                 <AsyncButton
                   className="w-full"
                   disabled={isLoading || !canManageBilling}

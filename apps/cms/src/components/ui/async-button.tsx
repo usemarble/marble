@@ -1,6 +1,7 @@
 "use client";
 
 import { Button, type buttonVariants } from "@marble/ui/components/button";
+import { cn } from "@marble/ui/lib/utils";
 import type { VariantProps } from "class-variance-authority";
 import type * as React from "react";
 import type { ReactNode, RefObject } from "react";
@@ -13,73 +14,56 @@ type AsyncButtonProps = React.ComponentPropsWithRef<"button"> &
      */
     isLoading?: boolean;
     /**
-     * Text to display when not loading
+     * The button's label. A spinner covers it while loading, so keep it the
+     * same in both states: the button takes its width from it.
      */
     children: ReactNode;
-    /**
-     * Optional loading text to display when loading (takes priority over children)
-     */
-    loadingText?: string;
-    /**
-     * Whether to keep the original children text while loading
-     * If false (default), only spinner is shown
-     * If true, shows spinner + children
-     * Note: loadingText takes priority over this prop
-     */
-    keepTextWhileLoading?: boolean;
     /**
      * Optional ref for the underlying button element
      */
     ref?: RefObject<HTMLButtonElement | null>;
   };
 
+/**
+ * A button that swaps its label for a spinner while loading. Both sit in the
+ * same grid cell and the label is only faded out, so the button keeps its size
+ * and its accessible name.
+ */
 const AsyncButton = ({
   children,
   isLoading = false,
-  loadingText,
-  keepTextWhileLoading = false,
   disabled,
   variant = "default",
   className,
   ref,
   ...props
-}: AsyncButtonProps) => {
-  const renderLoadingContent = () => {
-    // Priority: loadingText > keepTextWhileLoading > spinner only
-    if (loadingText) {
-      return (
-        <>
-          <ButtonLoadingSpinner className="mr-2" variant={variant} />
-          {loadingText}
-        </>
-      );
-    }
-
-    if (keepTextWhileLoading) {
-      return (
-        <>
-          <ButtonLoadingSpinner className="mr-2" variant={variant} />
-          {children}
-        </>
-      );
-    }
-
-    // Default: spinner only
-    return <ButtonLoadingSpinner variant={variant} />;
-  };
-
-  return (
-    <Button
-      className={className}
-      disabled={disabled || isLoading}
-      ref={ref}
-      variant={variant}
-      {...props}
-    >
-      {isLoading ? renderLoadingContent() : children}
-    </Button>
-  );
-};
+}: AsyncButtonProps) => (
+  <Button
+    aria-busy={isLoading || undefined}
+    className={className}
+    disabled={disabled || isLoading}
+    ref={ref}
+    variant={variant}
+    {...props}
+  >
+    <span className="grid place-items-center gap-[inherit]">
+      <span
+        className={cn(
+          "col-start-1 row-start-1 flex items-center justify-center gap-[inherit]",
+          isLoading && "opacity-0"
+        )}
+      >
+        {children}
+      </span>
+      {isLoading && (
+        <ButtonLoadingSpinner
+          className="col-start-1 row-start-1"
+          variant={variant}
+        />
+      )}
+    </span>
+  </Button>
+);
 
 AsyncButton.displayName = "AsyncButton";
 

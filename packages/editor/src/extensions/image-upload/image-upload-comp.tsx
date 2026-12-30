@@ -429,19 +429,25 @@ export const ImageUploadComp = ({
                   {nextCursor && (
                     <div className="flex justify-center py-2">
                       <Button
+                        aria-busy={isLoadingMore || undefined}
                         disabled={isLoadingMore}
                         onClick={handleLoadMore}
                         type="button"
                         variant="outline"
                       >
-                        {isLoadingMore ? (
-                          <>
-                            <SpinnerIcon className="mr-2 size-4 animate-spin" />
-                            Loading...
-                          </>
-                        ) : (
-                          "Load More"
-                        )}
+                        <span className="grid place-items-center">
+                          <span
+                            className={cn(
+                              "col-start-1 row-start-1",
+                              isLoadingMore && "opacity-0"
+                            )}
+                          >
+                            Load More
+                          </span>
+                          {isLoadingMore && (
+                            <SpinnerIcon className="col-start-1 row-start-1 size-4 animate-spin" />
+                          )}
+                        </span>
                       </Button>
                     </div>
                   )}

@@ -50,6 +50,7 @@ import { HeaderSidebarTrigger } from "@/components/layout/header-sidebar-trigger
 import { DashboardBody } from "@/components/layout/wrapper";
 import { WebhookDetailSettingsSkeleton } from "@/components/settings/loading-skeletons";
 import { PageError } from "@/components/shared/page-error";
+import { AsyncButton } from "@/components/ui/async-button";
 import { DataTablePagination } from "@/components/ui/data-table-pagination";
 import { DeleteWebhookModal } from "@/components/webhooks/delete-webhook";
 import { DeliveryDetails } from "@/components/webhooks/delivery-details";
@@ -219,14 +220,14 @@ export default function WebhookDetailPage() {
                         Copy secret
                       </Button>
                     </div>
-                    <Button
+                    <AsyncButton
                       className="shadow-none"
-                      disabled={isSendingTest}
+                      isLoading={isSendingTest}
                       onClick={handleSendTest}
                       variant="outline"
                     >
-                      {isSendingTest ? "Sending…" : "Send test webhook"}
-                    </Button>
+                      Send test webhook
+                    </AsyncButton>
                   </div>
                   <Button
                     onClick={() => setIsDeleteOpen(true)}

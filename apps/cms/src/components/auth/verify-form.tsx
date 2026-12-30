@@ -130,11 +130,9 @@ export function VerifyForm({ email, callbackUrl }: VerifyFormProps) {
               onClick={handleResendCode}
               variant="outline"
             >
-              {isResendLoading
-                ? "Sending..."
-                : waitingSeconds > 0
-                  ? `Resend code (${waitingSeconds}s)`
-                  : "Resend code"}
+              {waitingSeconds > 0
+                ? `Resend code (${waitingSeconds}s)`
+                : "Resend code"}
             </AsyncButton>
           </div>
         </div>
