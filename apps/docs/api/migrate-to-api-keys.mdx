@@ -1,11 +1,10 @@
 ---
 title: "Migrate to API keys"
-description: "Replace legacy workspace-ID URLs with scoped public API keys before January 4, 2027."
+description: "Replace removed workspace-ID URLs with scoped public API keys."
 ---
 
 Move integrations that use `/v1/<workspace-id>/...` or `/<workspace-id>/...` to API key authentication.
-These legacy URLs were deprecated on **October 18, 2026**.
-Their sunset is **January 4, 2027 at 00:00 UTC**. Migrate before this date to keep your integration working.
+These legacy URLs are removed and no longer return content, so an integration that still uses one needs this change to work again.
 
 ## Create a public read key
 
@@ -18,7 +17,7 @@ Grant the read scope for each resource your integration uses:
 - `tags_read` for tags.
 - `fields_read` for custom fields.
 
-A public read key matches the published-only behavior of legacy workspace-ID requests.
+A public read key returns published content only, as legacy workspace-ID requests did.
 
 ## Update your environment
 
@@ -89,13 +88,13 @@ Apply the same change to all five legacy resources:
 - `/v1/<workspace-id>/tags` becomes `/v1/tags`.
 - `/v1/<workspace-id>/fields` becomes `/v1/fields`.
 
-For unversioned URLs such as `/<workspace-id>/posts`, use `/v1/posts` directly.
+For unversioned URLs such as `/<workspace-id>/posts` or `/posts`, use `/v1/posts` directly.
 Keep existing identifiers, slugs, and query parameters, including pagination and filters.
 For example, `/v1/<workspace-id>/posts/hello-world?format=html` becomes `/v1/posts/hello-world?format=html`.
 
 <Warning>
   Remove `status=draft` and `status=all` from legacy post requests to preserve
-  published-only results. Legacy requests coerce these values to `published`,
+  published-only results. Legacy requests coerced these values to `published`,
   but public API keys return `403 Forbidden` for either value. Omit `status`
   or use `status=published`.
 </Warning>
@@ -114,20 +113,9 @@ curl -i \
 	"https://api.marblecms.com/v1/posts?limit=1"
 ```
 
-Expect `200 OK`, your existing JSON response shape, and no `Deprecation` or `Sunset` header.
+Expect `200 OK` and your existing JSON response shape.
 If the response is `401`, check the key value and that the key is enabled and unexpired.
 If it is `403`, check the resource's read scope and remove draft status parameters.
 
-To identify requests that still use a workspace ID, inspect the legacy response headers:
-
-```bash
-curl -i "https://api.marblecms.com/v1/<workspace-id>/posts?limit=1"
-```
-
-Legacy responses include these headers, which cross-origin browser fetches can also read:
-
-```http
-Deprecation: @1792281600
-Sunset: Mon, 04 Jan 2027 00:00:00 GMT
-Link: <https://docs.marblecms.com/api/migrate-to-api-keys>; rel="deprecation"
-```
+A request to `/v1/<workspace-id>/posts` gets `401 Unauthorized` without an API key and `404 Not Found` with one.
+A request to `/<workspace-id>/posts` or `/posts` always gets `404 Not Found`.

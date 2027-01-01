@@ -1,7 +1,6 @@
 import { OpenAPIHono } from "@hono/zod-openapi";
 import { createAuth } from "@marble/auth";
 import { evlog } from "evlog/hono";
-import { Hono } from "hono";
 import { cors } from "hono/cors";
 import { trimTrailingSlash } from "hono/trailing-slash";
 import "./lib/logger";
@@ -9,18 +8,15 @@ import { aiChat } from "./handlers/ai-chat";
 import { exportDownload } from "./handlers/export-download";
 import { health } from "./handlers/health";
 import { registrationAnalytics } from "./handlers/registration-analytics";
-import { FRAMER_PLUGIN_PATTERN, ROUTES } from "./lib/constants";
+import { FRAMER_PLUGIN_PATTERN } from "./lib/constants";
 import { createRequestContext } from "./lib/context";
 import type { DbClient } from "./lib/db";
 import { dbMiddleware } from "./lib/db";
-import { restrictLegacyPostStatus } from "./lib/legacy-posts";
 import type { LogVariables } from "./lib/logger";
 import { rpcHandler } from "./lib/rpc";
 import { analytics } from "./middleware/analytics";
-import { authorization } from "./middleware/authorization";
 import { cache } from "./middleware/cache";
 import { keyAuthorization } from "./middleware/key-authorization";
-import { legacyAnalytics } from "./middleware/legacy-analytics";
 import { ratelimit } from "./middleware/ratelimit";
 import { scopeAuthorization } from "./middleware/scope-authorization";
 import authorsRoutes from "./routes/authors";
@@ -126,42 +122,6 @@ app.post("/ai/chat", aiChat);
 // outside /rpc and ahead of the public API's cache.
 app.get("/exports/:id/download", dbMiddleware, exportDownload);
 
-const LEGACY_DEPRECATION_HEADERS = {
-  Deprecation: "@1792281600",
-  Sunset: "Mon, 04 Jan 2027 00:00:00 GMT",
-  Link: '<https://docs.marblecms.com/api/migrate-to-api-keys>; rel="deprecation"',
-};
-
-function isUnversionedWorkspaceRoute(path: string, workspaceId: string) {
-  return ROUTES.some(
-    (route) =>
-      path === `/${workspaceId}/${route}` ||
-      path.startsWith(`/${workspaceId}/${route}/`)
-  );
-}
-
-app.use("/:first/:second/*", async (c, next) => {
-  const path = c.req.path;
-  const first = c.req.param("first");
-  const second = c.req.param("second");
-  const isLegacyRoute = path.startsWith("/v1/")
-    ? !ROUTES.includes(second)
-    : !ROUTES.includes(first) && isUnversionedWorkspaceRoute(path, first);
-
-  await next();
-
-  if (isLegacyRoute) {
-    for (const [name, value] of Object.entries(LEGACY_DEPRECATION_HEADERS)) {
-      c.header(name, value);
-    }
-    c.header(
-      "Access-Control-Expose-Headers",
-      Object.keys(LEGACY_DEPRECATION_HEADERS).join(", "),
-      { append: true }
-    );
-  }
-});
-
 // Public API CORS remains permissive for content consumers.
 app.use(
   "*",
@@ -186,53 +146,6 @@ app.use(trimTrailingSlash());
 // The dashboard router's OpenAPI reference, in development only.
 app.use("/internal/*", devReference);
 
-// Legacy Workspace ID Routes (/v1/:workspaceId/*)
-// MUST be registered BEFORE apiKeyV1 to intercept workspace ID routes
-// Using standard Hono since these are deprecated and don't need to be in the spec
-const legacyV1 = new Hono<AppEnv>();
-legacyV1.use("/:workspaceId/*", dbMiddleware);
-legacyV1.use("/:workspaceId/*", ratelimit("workspace"));
-legacyV1.use("/:workspaceId/*", authorization());
-legacyV1.use("/:workspaceId/*", legacyAnalytics());
-
-legacyV1.route("/:workspaceId/tags", tagsRoutes);
-legacyV1.route("/:workspaceId/categories", categoriesRoutes);
-legacyV1.route("/:workspaceId/posts", postsRoutes);
-legacyV1.route("/:workspaceId/authors", authorsRoutes);
-legacyV1.route("/:workspaceId/fields", fieldsRoutes);
-
-// Mount legacy routes dispatcher - intercepts /v1/:workspaceId/* BEFORE apiKeyV1
-app.use("/v1/:workspaceId/*", async (c, next) => {
-  const path = c.req.path;
-  const workspaceId = c.req.param("workspaceId");
-
-  // Check if this is a legacy workspace route (workspaceId is not a known resource)
-  if (!ROUTES.includes(workspaceId)) {
-    // Rewrite path (strip /v1 prefix) for legacy router
-    const newPath = path.replace("/v1", "");
-    const newUrl = new URL(c.req.url);
-    const restrictedStatus = restrictLegacyPostStatus(newUrl, workspaceId);
-
-    if (restrictedStatus) {
-      console.warn(
-        JSON.stringify({
-          event: "legacy_post_status_restricted",
-          workspaceId,
-          requestedStatus: restrictedStatus,
-        })
-      );
-    }
-
-    newUrl.pathname = newPath;
-    const newRequest = new Request(newUrl.toString(), c.req.raw);
-    return legacyV1.fetch(newRequest, c.env, c.executionCtx);
-  }
-
-  // If workspaceId is actually a resource name (posts, tags, etc.), skip this middleware
-  // and let Hono continue to the next matching route (apiKeyV1)
-  return next();
-});
-
 // API Key Routes (/v1/posts, /v1/tags, etc.)
 // Using OpenAPIHono to properly merge specs
 const apiKeyV1 = new OpenAPIHono<ApiKeyApp>();
@@ -253,41 +166,6 @@ apiKeyV1.route("/feedback", feedbackRoutes);
 
 // Mount apiKeyV1 under /v1 to automatically merge OpenAPI specs
 app.route("/v1", apiKeyV1);
-
-// Redirect non-versioned routes to v1
-app.use("/:workspaceId/*", async (c, next) => {
-  const path = c.req.path;
-  const workspaceId = c.req.param("workspaceId");
-  if (
-    path.startsWith("/v1/") ||
-    path === "/" ||
-    path === "/status" ||
-    path === "/health" ||
-    path === "/openapi.json"
-  ) {
-    return next();
-  }
-
-  if (isUnversionedWorkspaceRoute(path, workspaceId)) {
-    const url = new URL(c.req.url);
-    url.pathname = `/v1${path}`;
-    return Response.redirect(url.toString(), 308);
-  }
-  return next();
-});
-
-// Redirect non-versioned API routes to v1 (e.g., /posts -> /v1/posts)
-app.use("/*", async (c, next) => {
-  const path = c.req.path;
-  const firstSegment = path.split("/").filter(Boolean)[0];
-
-  if (firstSegment && ROUTES.includes(firstSegment)) {
-    const url = new URL(c.req.url);
-    url.pathname = `/v1${path}`;
-    return Response.redirect(url.toString(), 308);
-  }
-  return next();
-});
 
 app.get("/", (c) => c.text("Hello from marble"));
 app.get("/status", (c) => c.json({ status: "ok" }));

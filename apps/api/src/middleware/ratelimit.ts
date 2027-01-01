@@ -11,15 +11,15 @@ export interface RateLimit {
 
 const cache = new Map();
 
-type RateLimitMode = "workspace" | "apiKey" | "health";
+type RateLimitMode = "apiKey" | "health";
 
 /**
  * Rate limiting middleware using Upstash Redis
- * @param mode - "workspace" for legacy routes (IP + workspaceId), "apiKey" for
- * API key routes, "health" for the public /health check (10 per minute per IP)
+ * @param mode - "apiKey" for API key routes, "health" for the public /health
+ * check (10 per minute per IP)
  */
 export const ratelimit =
-  (mode: RateLimitMode = "workspace"): MiddlewareHandler =>
+  (mode: RateLimitMode): MiddlewareHandler =>
   async (c: Context, next: Next) => {
     try {
       const redisClient = createRedisClient(c.env.REDIS_URL, c.env.REDIS_TOKEN);
@@ -32,24 +32,15 @@ export const ratelimit =
       let identifier: string;
       let limitConfig: ReturnType<typeof Ratelimit.slidingWindow>;
 
-      if (mode === "apiKey") {
+      if (mode === "health") {
+        identifier = `health:${clientIp}`;
+        limitConfig = Ratelimit.slidingWindow(10, "60 s");
+      } else {
         // For API key routes, we rate limit by IP initially
         // After keyAuthorization runs, we could enhance this
         // For now: IP-based with higher limits since API keys are trusted
         identifier = `apikey:${clientIp}`;
         limitConfig = Ratelimit.slidingWindow(200, "10 s");
-      } else if (mode === "health") {
-        identifier = `health:${clientIp}`;
-        limitConfig = Ratelimit.slidingWindow(10, "60 s");
-      } else {
-        // Legacy workspace mode: IP + workspaceId
-        const workspaceId: string | null = c.req.param("workspaceId") ?? null;
-        identifier = workspaceId
-          ? `${clientIp}:workspace:${workspaceId}`
-          : clientIp;
-        limitConfig = workspaceId
-          ? Ratelimit.slidingWindow(200, "10 s")
-          : Ratelimit.slidingWindow(10, "10 s");
       }
 
       const rateLimiter = new Ratelimit({

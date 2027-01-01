@@ -278,30 +278,18 @@ describe("public post status compatibility", () => {
     }
   });
 
-  it.each(["draft", "all", "scheduled", "unknown", "", "published", null])(
-    "legacy %s is published-only before validation and filtering",
-    async (status) => {
-      const f = await fixture();
-      for (const identifier of [
-        "",
-        `/${f.scheduled.id}`,
-        `/${f.scheduled.slug}`,
-      ]) {
-        const query =
-          status === null ? "?limit=1" : `?limit=1&status=${status}`;
-        const response = await f.request(
-          `/v1/${f.workspaceId}/posts${identifier}${query}`
-        );
-        expect(response.status).toBe(identifier ? 404 : 200);
-        if (!identifier) {
-          expect(await response.json()).toMatchObject({
-            posts: [{ id: f.published.id, status: "published" }],
-            pagination: { limit: 1, totalItems: 1 },
-          });
-        }
-      }
+  it("serves posts only from /v1/posts with a key", async () => {
+    const f = await fixture();
+    const status = async (path: string, key?: string) =>
+      (await f.request(path, key)).status;
+
+    expect(await status(`/v1/${f.workspaceId}/posts`)).toBe(401);
+    expect(await status(`/v1/${f.workspaceId}/posts`, f.keys.public)).toBe(404);
+    for (const path of [`/${f.workspaceId}/posts`, "/posts"]) {
+      expect(await status(path)).toBe(404);
+      expect(await status(path, f.keys.public)).toBe(404);
     }
-  );
+  });
 });
 
 describe("scheduling posts", () => {
