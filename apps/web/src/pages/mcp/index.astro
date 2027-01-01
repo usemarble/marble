@@ -9,6 +9,10 @@
 
   const MCP_ENDPOINT = "https://mcp.marblecms.com/mcp";
   const MCP_DOCS = "https://docs.marblecms.com/tools/mcp";
+  const CLAUDE_DIRECTORY_URL =
+    "https://claude.ai/directory/9d873dd7-df6a-4ea7-bba2-8b8f7d7b0f52";
+  const CHATGPT_PLUGIN_URL =
+    "https://chatgpt.com/plugins/plugin_asdk_app_6b1de8e05794819194108aa408d3a2af";
   const MCP_INSTALL_ARGS = `add-mcp https://mcp.marblecms.com/mcp --header 'Authorization: \${MARBLE_API_KEY}'`;
   const MCP_INSTALL_COMMAND = `npx ${MCP_INSTALL_ARGS}`;
 
@@ -75,7 +79,7 @@
     {
       question: "Which AI clients work with Marble MCP?",
       answer:
-        "Marble documents setup for Cursor, Claude Code, Codex, and VS Code. Other MCP clients can connect when they support remote Streamable HTTP servers and custom authentication headers.",
+        "Marble is listed in Claude's connector directory and ChatGPT's plugin directory, so you can connect it there and sign in with your Marble account. Marble also documents setup for Cursor, Claude Code, Codex, and VS Code. Other MCP clients can connect when they support remote Streamable HTTP servers with OAuth or an API key header.",
     },
     {
       question: "Should I use MCP or the REST API?",
@@ -340,6 +344,27 @@
               >
                 View setup options
               </a>
+            </p>
+            <p class="text-sm text-muted-foreground">
+              Using Claude or ChatGPT? Add Marble from
+              <a
+                href={CLAUDE_DIRECTORY_URL}
+                target="_blank"
+                rel="noopener"
+                class="font-medium text-foreground underline underline-offset-4 hover:text-primary"
+              >
+                Claude's connector directory
+              </a>
+              or
+              <a
+                href={CHATGPT_PLUGIN_URL}
+                target="_blank"
+                rel="noopener"
+                class="font-medium text-foreground underline underline-offset-4 hover:text-primary"
+              >
+                ChatGPT's plugin directory
+              </a>
+              and sign in with your Marble account.
             </p>
           </div>
         </div>

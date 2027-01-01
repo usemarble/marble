@@ -29,6 +29,8 @@ Use this file as a compact guide to Marble's public product documentation and ma
 ## AI and Developer Tools
 
 - [Marble MCP Server](https://docs.marblecms.com/tools/mcp): Connect Claude, Cursor, VS Code, Codex, and other MCP clients to a Marble workspace.
+- [Marble in Claude's connector directory](https://claude.ai/directory/9d873dd7-df6a-4ea7-bba2-8b8f7d7b0f52): Add Marble to Claude and sign in with a Marble account.
+- [Marble in ChatGPT's plugin directory](https://chatgpt.com/plugins/plugin_asdk_app_6b1de8e05794819194108aa408d3a2af): Add Marble to ChatGPT and sign in with a Marble account.
 - [MCP for AI Agents](https://marblecms.com/mcp): Product overview, supported content operations, permissions, clients, and setup links for Marble's hosted MCP server.
 - [MCP server card](https://marblecms.com/.well-known/mcp/server-card.json): Root-domain server card for the Marble remote MCP server.
 - [Remote MCP endpoint](https://mcp.marblecms.com/mcp): Streamable HTTP MCP endpoint. Requires a Marble API key in a supported header.
