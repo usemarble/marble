@@ -1,20 +1,5 @@
 import { ALLOWED_AUDIO_MIME_TYPES } from "@marble/utils/media";
 
-/**
- * Available API route resources.
- * Used for route dispatching and redirect logic.
- */
-export const ROUTES = [
-  "posts",
-  "categories",
-  "tags",
-  "authors",
-  "cache",
-  "media",
-  "fields",
-  "feedback",
-];
-
 export const MAX_UPLOAD_SIZE = 5 * 1024 * 1024;
 export const DEFAULT_CDN_URL = "https://cdn.marblecms.com";
 export const EMPTY_TIPTAP_DOC = { type: "doc", content: [] };

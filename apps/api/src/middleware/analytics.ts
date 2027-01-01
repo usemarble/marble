@@ -22,7 +22,7 @@ interface AnalyticsTaskParams {
   apiKeyType?: string;
 }
 
-export async function runAnalyticsTask({
+async function runAnalyticsTask({
   db,
   workspaceId,
   endpoint,
@@ -96,7 +96,7 @@ export async function runAnalyticsTask({
  * Emails the alert a request crossed, whatever its response. The usage
  * counter crosses each threshold once, so a failed request must not drop it.
  */
-export function sendUsageAlert(
+function sendUsageAlert(
   c: Context,
   workspaceId: string,
   usageResult: UsageCheckResult | null
