@@ -117,4 +117,5 @@ Expect `200 OK` and your existing JSON response shape.
 If the response is `401`, check the key value and that the key is enabled and unexpired.
 If it is `403`, check the resource's read scope and remove draft status parameters.
 
-A request that still uses a workspace ID gets `401 Unauthorized` without an API key and `404 Not Found` with one.
+A request to `/v1/<workspace-id>/posts` gets `401 Unauthorized` without an API key and `404 Not Found` with one.
+A request to `/<workspace-id>/posts` or `/posts` always gets `404 Not Found`.
